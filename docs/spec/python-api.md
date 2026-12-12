@@ -210,7 +210,7 @@ __all__ = [
 ]
 ```
 
-Since M2 item 14 the sketches group holds `Ellipse`, `EllipticalArc`, `Parabola`, `Hyperbola`, `Conic` and `Spline` after `Arc` ([ADR W2-2C-2](../adr/W2-2C-2-python-names-of-the-curves-and-points-of-splines.md)). The engine's `RESERVED_VARIABLES` holds them too (section 3.8 rule 7). Generated variable names are lowercase, and no document's variables change with them.
+Since M2 item 14 the sketches group holds `Ellipse`, `EllipticalArc`, `Parabola`, `Hyperbola`, `Conic` and `Spline` after `Arc` ([ADR W2-2C-2](../adr/W2-2C-2-python-names-of-the-curves-and-points-of-splines.md)). The engine's `RESERVED_VARIABLES` holds them too (section 3.8 rule 7). Entity, feature and part variables are lowercase and do not change with them. A parameter keeps its name as its variable, and model.md section 3.3 lets a name start with an uppercase letter: a parameter named like one of the six now gets rule 7's suffix, as `Spline_2 = param("Spline", ...)` (test 166).
 
 Type aliases used below:
 
@@ -1297,6 +1297,7 @@ The round trip of 3.9 holds for it and for each other example of features/sketch
 163. The revolve checks in their order (3.5). After test 162's sketch, each raises `ValueError` with the message given and sends nothing: `revolve(sketch, Axis.Z, 90, symmetric=True, opposite_angle=45)`, `revolve() takes symmetric=True or opposite_angle, not both.`; `revolve(sketch, Axis.Z, symmetric=True)`, `revolve() symmetric=True needs an angle.`; `revolve(sketch, Axis.Z, opposite_angle=45)`, `revolve() opposite_angle needs an angle.`
 164. Generated code of the new options (features/extrude.md and features/revolve.md, Python). `export_python` writes test 156's extrude as a call of `extrude` with the arguments `sketch_1`, `end_face=` the stored reference as 3.8 rule 9 writes a face with `part=plate`, and `id="<id>"`; test 158's with `sketch_1`, `through_all_both_ways=True`, `op="cut"` and `id`; test 159's as `extrude(sketch_1, 10, taper_angle=-5*deg, id="<id>")` and `extrude(sketch_1, 10, start_offset=5, id="<id>")`; and test 162's revolves as `revolve(sketch_1, Axis.Z, 90, opposite_angle=45, id="<id>")` and `revolve(sketch_1, Axis.Z, 60, symmetric=True, id="<id>")` (rule 7 names the sketch `sketch_1`). Each document round-trips by 3.9.
 165. Documents the UI writes (3.9, ui.md E-160). `ui/e2e/fixtures/gui/sketch-curves.ptsm`, `extents.ptsm` and `revolve-sides.ptsm` pass the first form of 3.9 with `F` that folder, and the scripts the UI saved beside them pass its steps 2, 3 and 5 (delivery.md section 2.8, check 4).
+166. A parameter named like a new class (2.3, 3.8 rule 7). `export_python` of a document whose one parameter is `{"id": "p-s", "name": "Spline", "expr": "5 mm"}` writes the parameter line `Spline_2 = param("Spline", 5*mm, id="p-s")`, and the round trip of 3.9 holds.
 
 ## 7. Open issues
 
