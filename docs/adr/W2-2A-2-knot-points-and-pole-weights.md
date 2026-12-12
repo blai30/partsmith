@@ -1,6 +1,6 @@
 # W2-2A-2: Knot points and pole weights
 
-Status: Accepted (owner's rule of 2026-11-05): the M2 plan's open choice "Knot and weight constraints", decided as the wave 2 decisions of 2026-11-19 accept it ([m2-wave2-decisions.md](../design/m2-wave2-decisions.md) section 3). It settles what [ADR 0066](0066-sketch-entities-of-format-version-3-operations-and-display-polylines.md) alternative 4 and sketch.md section 3.20.3 left to item 15. It changes the file format through the records `knot_point` and `weight` of [ADR W2-2A-1](W2-2A-1-constraint-records-of-the-remaining-sketch-constraints.md). It also changes what degrees of freedom mean on a spline with a driving weight, The ADR log records both, and both go to human review at the M2 gate with format version 3 (m2-plan.md gate 19).
+Status: Accepted (owner's rule of 2026-11-05): the M2 plan's open choice "Knot and weight constraints", decided as the wave 2 decisions of 2026-11-19 accept it ([m2-wave2-decisions.md](../design/m2-wave2-decisions.md) section 3). It settles what [ADR 0066](0066-sketch-entities-of-format-version-3-operations-and-display-polylines.md) alternative 4 and sketch.md section 3.20.3 left to item 15. It changes the file format through the records `knot_point` and `weight` of [ADR W2-2A-1](W2-2A-1-constraint-records-of-the-remaining-sketch-constraints.md). It also changes what degrees of freedom mean on a spline with a driving weight. The ADR log records both, and both go to human review at the M2 gate with format version 3 (m2-plan.md gate 19).
 
 ## Context
 
