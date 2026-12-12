@@ -1,4 +1,4 @@
-# W2-2A-4: Block, angle to an axis and the distance between lines need no new type
+# 0097: Block, angle to an axis and the distance between lines need no new type
 
 Status: Accepted (owner's rule of 2026-11-05): the M2 plan's open choices "What block means" and "Angle of a line to an axis", and the line-line part of "Distances to circles and between lines, arc length scope, smooth and symmetric pairing", decided as the wave 2 decisions of 2026-11-19 accept them ([m2-wave2-decisions.md](../design/m2-wave2-decisions.md) section 3). It changes neither the file format nor the protocol schema, and no solver row. Nothing in it needs human review at the M2 gate.
 

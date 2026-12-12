@@ -1,4 +1,4 @@
-# W2-2B-8: Extruded conics and splines are meshed by OCCT's Watson algorithm
+# 0105: Extruded conics and splines are meshed by OCCT's Watson algorithm
 
 Status: Accepted (owner's rule of 2026-11-05); needs human review at the M2 gate: it changes which algorithm meshes one surface type, an amendment of [ADR 0039](0039-portable-triangulation-in-the-shim.md)'s factory, and it can change the meshes and print results of imported STEP files that hold surfaces of extrusion, which delivery.md asks the owner to sign off (kernel.md open issue 8). It settles kernel.md open issue 25 in kernel round 2, before item 14's profile curves are extruded in the product. It changes no file format, protocol schema, naming algorithm, license or dependency.
 

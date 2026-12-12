@@ -1,4 +1,4 @@
-# W2-2D-3: The modeled thread profile
+# 0111: The modeled thread profile
 
 Status: Accepted (owner's rule of 2026-11-05): the M2 plan's open choice "Which profile is modeled, and the FDM truncation", decided by the wave 2 decisions of 2026-11-19 ([m2-wave2-decisions.md](../design/m2-wave2-decisions.md) section 2 item 5), and the print.md rule on thread flanks that section 2 item 16 asks for. It changes the public API of partsmith-print: `AnalysisOptions` gains the member `thread_flanks`, and the constant `THREAD_FLANK_ANGLE` is new. `AnalysisOptions` is not in the protocol schema or the file format. Neither changes. Needs human review at the M2 gate for the truncation's fraction and its reading of "crest and root truncation" (decision 4), and for `THREAD_FLANK_ANGLE`, a print value the technical design does not give (print.md section 8). No naming algorithm, license or dependency change.
 
@@ -14,7 +14,7 @@ Status: Accepted (owner's rule of 2026-11-05): the M2 plan's open choice "Which 
 
 1. **Basic profile.** ISO 68-1's, also ASME B1.1's basic form: flats of P/8 at the major diameter and P/4 at the minor diameter, depth 5H/8, `H = sqrt(3) / 2 P`.
 2. **The class's maximum-material limit.** The profile moves inward by half of δ on the radius: δ is ISO 965-1's `-es` of position g, `(15 + 11 P)` µm, for 6g; ASME B1.1's allowance for 2A, 0.300 times the 2A pitch diameter tolerance with the length of engagement equal to the basic major diameter; and 0 for 6H and 2B (`EI = 0`, no allowance).
-3. **The clearance.** The profile moves away from its mate by the clearance c on the radius ([ADR W2-2D-2](W2-2D-2-the-printer-clearance-of-threads-and-holes.md)).
+3. **The clearance.** The profile moves away from its mate by the clearance c on the radius ([ADR 0110](0110-the-printer-clearance-of-threads-and-holes.md)).
 4. **The truncation.** Every crest is cut back and every root cut deeper by `t = H / 12 = sqrt(3) / 24 P`, about 0.072 P, on the radius, beyond ISO 68-1's flats. The flanks do not move. The source of the fraction is ISO 965-1's design minor diameter of an external thread, `d3 = d1 - H / 6`: an external root at the maximum-material limit lies `H / 12` below ISO 68-1's flat. The print profile takes that depth for every root, external and internal, and cuts every crest back by the same amount. The external crest's flat widens from P/8 to 5P/24, the internal crest's from P/4 to P/3.
 
    "Crest and root truncation" is read as material removed at both: a root filled beyond ISO 68-1's flat would cross the maximum-material limit of decision 2 (a 6H root may not lie inside the basic profile) and would meet a standard screw at its maximum material. Cutting the roots deeper keeps every modeled thread inside its class's limit and costs no engagement.

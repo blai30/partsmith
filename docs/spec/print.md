@@ -44,8 +44,8 @@ Custom printer profiles in every host ([ADR 0062](../adr/0062-custom-printer-pro
 
 Threads and tapped holes (the M2 plan's items 20 and 21, [features/thread.md](features/thread.md)):
 
-- The `thread` feature and the tapped and clearance holes of features/hole.md read the fit classes through a clearance expression whose start value is `printer.fit.slip` (sections 3.2 and 3.5, [ADR W2-2D-2](../adr/W2-2D-2-the-printer-clearance-of-threads-and-holes.md)). No profile value is added.
-- Thread flanks in the overhang check: `AnalysisOptions::thread_flanks` lists the faces of modeled threads, whose triangles are flagged only beyond `THREAD_FLANK_ANGLE` (sections 2.1, 2.5 and 3.9.5, [ADR W2-2D-3](../adr/W2-2D-3-the-modeled-thread-profile.md)).
+- The `thread` feature and the tapped and clearance holes of features/hole.md read the fit classes through a clearance expression whose start value is `printer.fit.slip` (sections 3.2 and 3.5, [ADR 0110](../adr/0110-the-printer-clearance-of-threads-and-holes.md)). No profile value is added.
+- Thread flanks in the overhang check: `AnalysisOptions::thread_flanks` lists the faces of modeled threads, whose triangles are flagged only beyond `THREAD_FLANK_ANGLE` (sections 2.1, 2.5 and 3.9.5, [ADR 0111](../adr/0111-the-modeled-thread-profile.md)).
 
 ## 2. Public API
 
@@ -716,7 +716,7 @@ A clearance is the gap per side between mating surfaces: a pin of diameter `d` g
 
 `FitClasses::defaults(technology)` returns these; `clearance(class)` returns the matching field.
 
-Since M2, threads, tapped holes and ISO 273 clearance holes take this gap per side from a clearance expression that starts at `printer.fit.slip`: a modeled thread's diameters move by twice it away from its mate, and a clearance hole grows by twice it ([features/thread.md](features/thread.md) section 6, [ADR W2-2D-2](../adr/W2-2D-2-the-printer-clearance-of-threads-and-holes.md)).
+Since M2, threads, tapped holes and ISO 273 clearance holes take this gap per side from a clearance expression that starts at `printer.fit.slip`: a modeled thread's diameters move by twice it away from its mate, and a clearance hole grows by twice it ([features/thread.md](features/thread.md) section 6, [ADR 0110](../adr/0110-the-printer-clearance-of-threads-and-holes.md)).
 
 ### 3.3 Built-in profiles
 
@@ -891,7 +891,7 @@ Because islands are found from the exact mesh topology rather than from sampled 
 #### 3.9.5 Overhangs (`overhangs`)
 
 1. For each triangle `t` of `W` with normal `n`: the overhang angle `a_t = asin(min(1, -n.z))` when `n.z < 0` and `t` does not rest on the bed (not all three vertices at print z `<= BED_CONTACT_TOLERANCE`); otherwise `a_t = 0`. A vertical wall has angle 0, a horizontal ceiling π/2.
-2. `t` is flagged when `a_t > T.max_overhang_angle + ANGLE_TOLERANCE`, so a 45° chamfer passes a 45° limit. Since M2, a triangle whose input face id is in `options.thread_flanks` is flagged only when also `a_t > THREAD_FLANK_ANGLE + ANGLE_TOLERANCE` ([ADR W2-2D-3](../adr/W2-2D-3-the-modeled-thread-profile.md)). A flank of a 60-degree thread makes 30° with a radius. With the thread's axis vertical, its downward side overhangs at 60°, past both technologies' limits, and a helix's lead makes it less steep. Each downward flank spans only the thread's depth `5H/8` across (0.68 mm for M8x1.25), and threads print upright without supports on FDM and on resin. On FDM, a 0.2 mm layer steps such a flank out by 0.35 mm, less than a 0.4 mm line. A triangle of a listed face past `THREAD_FLANK_ANGLE`, from a thread tilted from vertical or a coarse mesh, is flagged with the profile's limit as any overhang. Face ids that no triangle has are ignored.
+2. `t` is flagged when `a_t > T.max_overhang_angle + ANGLE_TOLERANCE`, so a 45° chamfer passes a 45° limit. Since M2, a triangle whose input face id is in `options.thread_flanks` is flagged only when also `a_t > THREAD_FLANK_ANGLE + ANGLE_TOLERANCE` ([ADR 0111](../adr/0111-the-modeled-thread-profile.md)). A flank of a 60-degree thread makes 30° with a radius. With the thread's axis vertical, its downward side overhangs at 60°, past both technologies' limits, and a helix's lead makes it less steep. Each downward flank spans only the thread's depth `5H/8` across (0.68 mm for M8x1.25), and threads print upright without supports on FDM and on resin. On FDM, a 0.2 mm layer steps such a flank out by 0.35 mm, less than a 0.4 mm line. A triangle of a listed face past `THREAD_FLANK_ANGLE`, from a thread tilted from vertical or a coarse mesh, is flagged with the profile's limit as any overhang. Face ids that no triangle has are ignored.
 3. Regions of flagged triangles with area `>= MIN_REPORTED_AREA` each give an `overhang` finding: `Overhang steeper than {deg(limit)} degrees over {num1(area)} mm². Add supports, add a chamfer, or reorient the part.` Value: the largest `a_t` in the region. Order: region order (section 3.7). Capped.
 
 #### 3.9.6 Thin walls (`thin_walls`)
@@ -1239,7 +1239,7 @@ In tests 128 to 135, `E11P` is the `printer_profile` object of file-format.md's 
 
 ### 6.20 Thread flanks (M2)
 
-Section 3.9.5 and [ADR W2-2D-3](../adr/W2-2D-3-the-modeled-thread-profile.md). `FLANK(a)` is `prism_y([(0,0),(10,0),(10 + 10 sin a, 10 cos a),(10 + 10 sin a, 12),(0,12)], 0, 10)`: an underside of 100 mm² whose overhang angle is `a`, the side quad of profile edge 1. `FLANKS` is `Mesh::concat` of `FLANK(60°)` with every face id set to 3 and `FLANK(60°)` moved by (40, 0, 0) with every face id set to 4 (`Mesh::remap_ids`). `run_flanks(mesh, profile, faces)` is `analyze` with `checks: ["overhangs"]`, the identity rotation and `thread_flanks: faces`.
+Section 3.9.5 and [ADR 0111](../adr/0111-the-modeled-thread-profile.md). `FLANK(a)` is `prism_y([(0,0),(10,0),(10 + 10 sin a, 10 cos a),(10 + 10 sin a, 12),(0,12)], 0, 10)`: an underside of 100 mm² whose overhang angle is `a`, the side quad of profile edge 1. `FLANKS` is `Mesh::concat` of `FLANK(60°)` with every face id set to 3 and `FLANK(60°)` moved by (40, 0, 0) with every face id set to 4 (`Mesh::remap_ids`). `run_flanks(mesh, profile, faces)` is `analyze` with `checks: ["overhangs"]`, the identity rotation and `thread_flanks: faces`.
 
 139. Listed flanks are not flagged up to the limit. `run_flanks(&FLANKS, &FDM, [])` gives two `overhang` findings, each over 100 mm² with value π/3 (1.0471975511965976) and limit π/4, the first with `faces` `[3]`. With `[3]` it gives one finding, with `faces` `[4]`. With `[3, 4]`, and with `[4, 3, 3]`, `overhangs` is `ok` with no findings, and the overlay value of every underside triangle is still π/3 within 1e-9. `run_flanks(&FLANKS, &RESIN, [3, 4])` is `ok` too, and `[3, 4, 7]` gives the same as `[3, 4]`.
 140. The limit. With every face id of `FLANK(a)` set to 3 (`Mesh::remap_ids`, as in `FLANKS`) and `run_flanks` on `FDM` with `[3]`: `FLANK(70°)` is `ok`; `FLANK(71°)` gives one `overhang` finding with value 1.239183768915974 (71° within 1e-9), limit π/4 and the message `Overhang steeper than 45 degrees over 100 mm². Add supports, add a chamfer, or reorient the part.`; on `RESIN` its limit is π/6 and its message starts `Overhang steeper than 30 degrees`. `THREAD_FLANK_ANGLE` is 1.2217304763960306 (70°).
@@ -1279,4 +1279,4 @@ Decided by the owner on 2026-11-04: every value below is accepted as built for M
 
 Since M2, for review at the M2 gate:
 
-- `THREAD_FLANK_ANGLE` 70° (sections 2.1 and 3.9.5, [ADR W2-2D-3](../adr/W2-2D-3-the-modeled-thread-profile.md)): a thread flank's triangle is flagged only above it. 60° alone would flag a draft mesh's flank triangles. They lean up to the draft quality's 10° angular deviation from the surface (engine.md section 3.7).
+- `THREAD_FLANK_ANGLE` 70° (sections 2.1 and 3.9.5, [ADR 0111](../adr/0111-the-modeled-thread-profile.md)): a thread flank's triangle is flagged only above it. 60° alone would flag a draft mesh's flank triangles. They lean up to the draft quality's 10° angular deviation from the surface (engine.md section 3.7).

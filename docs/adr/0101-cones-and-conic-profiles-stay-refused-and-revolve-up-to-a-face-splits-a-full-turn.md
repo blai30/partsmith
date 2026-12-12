@@ -1,4 +1,4 @@
-# W2-2B-4: Cone targets and conic or spline profiles stay refused, and revolve up to a face splits a full turn
+# 0101: Cone targets and conic or spline profiles stay refused, and revolve up to a face splits a full turn
 
 Status: Accepted (owner's rule of 2026-11-05); needs human review at the M2 gate: decision 3 amends section 8.10's wording of construction (a) after the spike ran, and decision 1 keeps cone targets refused although an attempt passed every cone input. It settles the classes of kernel.md section 8.10's spike that fail, and revolve up to a face, before track 4A widens features/extrude.md and features/revolve.md in stage 4 (m2-plan.md item 17), as section 8.10's Decision and [ADR 0071](0071-kernel-spikes-and-facade-calls-that-poll-an-interrupt.md) decision 3 ask. It keeps [ADR 0083](0083-extrusions-that-end-on-a-face-or-a-shape-and-revolutions-between-two-angles.md)'s refusals of stage 1 for these two classes. It changes no file format, protocol schema, naming algorithm, license or dependency.
 

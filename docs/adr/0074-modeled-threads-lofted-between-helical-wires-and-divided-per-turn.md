@@ -44,7 +44,7 @@ Every option is open source, built on OCCT. The first criterion of the rule pick
 
 ## Note (2026-12-12): the thread's base and run-out
 
-The spike of kernel.md section 8.9 measured how decision 1's thread meets a user's cylinder or a tap-drill bore, how it ends, and the left hand. [ADR W2-2B-3](W2-2B-3-threads-cut-the-base-to-the-root-and-fuse-the-tooth.md) (Accepted (owner's rule of 2026-11-05)) settles it. It changes no file format, protocol schema, naming algorithm, license or dependency.
+The spike of kernel.md section 8.9 measured how decision 1's thread meets a user's cylinder or a tap-drill bore, how it ends, and the left hand. [ADR 0100](0100-threads-cut-the-base-to-the-root-and-fuse-the-tooth.md) (Accepted (owner's rule of 2026-11-05)) settles it. It changes no file format, protocol schema, naming algorithm, license or dependency.
 
 1. *What changes.* The tooth joins its base by the annulus cut and tooth fuse: the base is cut back to the root over the threaded length, and decision 1's tooth is fused to it, ending P/4 inside each end. The threads do not open at the mouth. A left-hand tooth is laid out on the reversed frame, each side's frame with its y axis reversed, in place of kernel.md section 3.4.14 item 2's line along decreasing u.
 2. *What stays.* Decision 1's tooth, with one edge per turn and its faces divided at every turn. Decision 3: gate 10's thread rows are set in wave 4 from their measured medians. Decision 4: a modeled thread that does not build still offers the cosmetic thread.

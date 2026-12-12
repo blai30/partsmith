@@ -1,4 +1,4 @@
-# W2-2B-1: Sweeps take the pipe shell with mitered corners, and cut their holes without unification
+# 0098: Sweeps take the pipe shell with mitered corners, and cut their holes without unification
 
 Status: Accepted (owner's rule of 2026-11-05); needs human review at the M2 gate: construction (a) passes only with a documented option of `BRepAlgoAPI_Cut` that departs from the settings section 8.8 names, and the Decision's first case is applied with that departure, found after the spike ran (decisions 2 and 4). It settles the sweep's construction from kernel.md section 8.8's spike before features/sweep.md (m2-plan.md item 18), as [ADR 0071](0071-kernel-spikes-and-facade-calls-that-poll-an-interrupt.md) decision 3 and kernel.md section 8.1 item 6 ask. The departure holds for the cut inside the sweep alone: `fuse`, `cut` and `common` keep kernel.md section 3.4.5. It changes no file format, protocol schema, naming algorithm, license or dependency. `BRepOffsetAPI_MakePipeShell` is in `TKOffset`, already linked (kernel.md section 3.12 item 3).
 

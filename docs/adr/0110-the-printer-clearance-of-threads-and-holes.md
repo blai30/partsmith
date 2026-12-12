@@ -1,4 +1,4 @@
-# W2-2D-2: The printer clearance of threads and holes
+# 0110: The printer clearance of threads and holes
 
 Status: Accepted (owner's rule of 2026-11-05): the M2 plan's open choice "How printer.fit reaches threads and holes, and which class applies", decided as the wave 2 decisions of 2026-11-19 accept it ([m2-wave2-decisions.md](../design/m2-wave2-decisions.md) section 3, "Choices cited by name"). It amends [ADR 0065](0065-feature-help-start-values-and-new-body-fields-in-the-manifests.md) decision 5, what registration accepts: an `expr` start value may name the printer's four fit classes. It also amends decision 3: such a start value still means the same in every document unit, but it may differ between printers. That rule is carried by the protocol's manifests, and goes to human review at the M2 gate with ADR 0065. It changes no schema: `StartValue` keeps its three forms. No file format, naming algorithm, license or dependency change.
 
@@ -15,7 +15,7 @@ Status: Accepted (owner's rule of 2026-11-05): the M2 plan's open choice "How pr
 2. **Its start value is `printer.fit.slip`.** The manifest gives the field `{"kind": "expr", "expr": "printer.fit.slip"}`. A user can type any length of at least 0, `0` or `printer.fit.snug` among them.
 3. **Per side, on every diameter.** The value moves a modeled thread's major, minor and pitch diameters by twice the clearance, away from its mate, and adds twice the clearance to an ISO 273 hole's diameter. It is at least 0: the feature refuses a value below 0 with `OutOfRange`, whatever the expression names (features/thread.md section 5.6, alternative 5).
 4. **The start-value rule.** Registration evaluates an `Expr` start value with a context in which `printer.fit.press`, `printer.fit.snug`, `printer.fit.slip` and `printer.fit.loose` are each 1 mm, and nothing else resolves. Every other rule of features.md section 3.3 stays: `printer.nozzle` and `printer.layer_height` are still refused (test 54 unchanged), and so is a start value that depends on the document units. Tests 75 to 77 cover the new names.
-5. **Cosmetic threads take no clearance** ([ADR W2-2D-4](W2-2D-4-cosmetic-threads-and-head-sizes-and-inch-clearance-holes-wait-for-m3.md)).
+5. **Cosmetic threads take no clearance** ([ADR 0112](0112-cosmetic-threads-and-head-sizes-and-inch-clearance-holes-wait-for-m3.md)).
 
 ## Alternatives considered
 

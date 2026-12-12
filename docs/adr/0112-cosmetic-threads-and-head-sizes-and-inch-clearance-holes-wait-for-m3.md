@@ -1,4 +1,4 @@
-# W2-2D-4: Cosmetic threads, and head sizes and inch clearance holes wait for M3
+# 0112: Cosmetic threads, and head sizes and inch clearance holes wait for M3
 
 Status: Accepted (owner's rule of 2026-11-05): the M2 plan's open choices "What a cosmetic thread is" and "Head sizes for Hole.counterbore(M3), and inch clearance holes", decided as the wave 2 decisions of 2026-11-19 accept them ([m2-wave2-decisions.md](../design/m2-wave2-decisions.md) section 3). Needs human review at the M2 gate for decision 2, a scope deferral that changes m2-plan.md item 33's example and technical design section 10's (m2-plan.md gate 19 and section 7.3 item 16's note of 2026-11-23). Decision 1 changes no protocol schema, file format, naming algorithm, license or dependency.
 

@@ -1,4 +1,4 @@
-# W2-2A-1: Constraint records of the remaining sketch constraints
+# 0094: Constraint records of the remaining sketch constraints
 
 Status: Accepted (owner's rule of 2026-11-05): the M2 plan's open choice "Item 15's records: new types, or new forms of M1 types", decided as the wave 2 decisions of 2026-11-19 accept it ([m2-wave2-decisions.md](../design/m2-wave2-decisions.md) section 3). It changes the file format: eight constraint record types join format version 3 ([ADR 0061](0061-format-version-3-for-the-records-of-m2.md)). It changes the protocol schema: the types reach it through `SketchParams` (protocol.md section 1). Both go to human review at the M2 gate with format version 3 (m2-plan.md gate 19). `PROTOCOL_VERSION` stays 1 ([ADR 0024](0024-diagnostics-with-actions-causes-and-ghosts.md)'s additive rule).
 
@@ -9,7 +9,7 @@ Status: Accepted (owner's rule of 2026-11-05): the M2 plan's open choice "Item 1
 - **The format's growth rule.** file-format.md section 3.9 rule 2 allows three kinds of additions to version 3: an optional key that is omitted when absent, a new record type, and a new value of a tagged enum. A new untagged form with new required keys on an existing type is none of them.
 - **Message words.** A constraint's `{Type}` is its `type_name` with underscores replaced by spaces (sketch.md section 4). `snells_law` would read "Snells law".
 - **The cut order.** m2-plan.md risk 11 cuts Snell's law, block, and knot and weight fourth. Their records, tests and examples must leave with a cut ADR without weakening a test.
-- **What M1 already has.** `angle` takes `x_axis` and `y_axis` (sketch.md section 3.16), and a whole-entity `fix` is what FreeCAD calls Block. [ADR W2-2A-4](W2-2A-4-block-angle-to-an-axis-and-line-distances-need-no-new-type.md) covers the constraints that need no record.
+- **What M1 already has.** `angle` takes `x_axis` and `y_axis` (sketch.md section 3.16), and a whole-entity `fix` is what FreeCAD calls Block. [ADR 0097](0097-block-angle-to-an-axis-and-line-distances-need-no-new-type.md) covers the constraints that need no record.
 
 ## Decision
 
@@ -34,7 +34,7 @@ Each choice is Accepted (owner's rule of 2026-11-05): the most open-source appro
 1. *Types or forms.* (a) New untagged forms on M1 types: `distance` with `point` and `curve` or with `curves`, `symmetric` with `curves`, `midpoint` with an arc in a `curve` field; (b) new types; (c) wider kinds in M1's fields, such as an arc in `midpoint.line`. The rule takes (b), the safest. Only (b) is within the letter of file-format.md section 3.9 rule 2. (a) adds a form with new required keys to a type a version 3 build already writes, which rule 2 leaves for version 4. (c) gives a field a name that misleads (an arc in a field called `line`) and changes what an M1 record may hold. Safety settles the choice before the industry standard. That standard would not decide it: FreeCAD's Sketcher applies one Distance constraint to two points, to a point and a line, and to a line's length, as M1's `distance` does, a pattern closer to (a).
 2. *The name of Snell's law.* (i) `refraction`; (ii) `snells_law`. The rule takes (i), this work's recommendation: it renders "Refraction" in messages, where (ii) renders "Snells law". FreeCAD calls it "Refraction (Snell's law)" in its menu.
 3. *The two circle distances.* (i) One type with two forms, as `distance` has; (ii) two types. Both are as safe. No industry standard decides. The rule takes (i), the recommendation: one dimension tool path, one value kind and one message word, as M1's `distance` does for its three forms.
-4. *How a knot is named.* (i) By its value, a number of the record; (ii) by its position among the knots; (iii) by the poles next to it. The rule takes (i), the safest: AGENTS.md forbids index-based references in documents, file-format.md test 73 checks it, and a knot inserted before (ii)'s position would silently move the constraint. (iii) names a knot that a pole insertion can also move. [ADR W2-2A-2](W2-2A-2-knot-points-and-pole-weights.md) gives the rows.
+4. *How a knot is named.* (i) By its value, a number of the record; (ii) by its position among the knots; (iii) by the poles next to it. The rule takes (i), the safest: AGENTS.md forbids index-based references in documents, file-format.md test 73 checks it, and a knot inserted before (ii)'s position would silently move the constraint. (iii) names a knot that a pole insertion can also move. [ADR 0095](0095-knot-points-and-pole-weights.md) gives the rows.
 
 ## Consequences
 

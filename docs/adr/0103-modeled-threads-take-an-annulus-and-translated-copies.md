@@ -1,6 +1,6 @@
-# W2-2B-6: Modeled threads take an annulus and translated copies
+# 0103: Modeled threads take an annulus and translated copies
 
-Status: Accepted (owner's rule of 2026-11-05); needs human review at the M2 gate: it changes `modeled_thread`'s signature and the meaning of `ThreadKind::Internal`, a public API change under [ADR 0026](0026-kernel-facade-additions-for-errors.md)'s rule, and kernel.md tests 232, 233 and 235 of stage 1 change by spec first. It amends [ADR 0084](0084-wrap-curves-and-modeled-threads-in-the-kernel.md) decision 4, whose call joined an internal tooth by the cut and took no placement, and decision 6, whose join's history inputs were [base, tooth]. It specifies [ADR W2-2B-3](W2-2B-3-threads-cut-the-base-to-the-root-and-fuse-the-tooth.md)'s base preparation and tapped-hole tool in the kernel facade (kernel.md sections 2.15 and 3.4.14), before features/thread.md and features/hole.md (m2-plan.md items 20 and 21, stage 3). It changes no file format, protocol schema, naming algorithm, license or dependency.
+Status: Accepted (owner's rule of 2026-11-05); needs human review at the M2 gate: it changes `modeled_thread`'s signature and the meaning of `ThreadKind::Internal`, a public API change under [ADR 0026](0026-kernel-facade-additions-for-errors.md)'s rule, and kernel.md tests 232, 233 and 235 of stage 1 change by spec first. It amends [ADR 0084](0084-wrap-curves-and-modeled-threads-in-the-kernel.md) decision 4, whose call joined an internal tooth by the cut and took no placement, and decision 6, whose join's history inputs were [base, tooth]. It specifies [ADR 0100](0100-threads-cut-the-base-to-the-root-and-fuse-the-tooth.md)'s base preparation and tapped-hole tool in the kernel facade (kernel.md sections 2.15 and 3.4.14), before features/thread.md and features/hole.md (m2-plan.md items 20 and 21, stage 3). It changes no file format, protocol schema, naming algorithm, license or dependency.
 
 ## Context
 
@@ -27,5 +27,5 @@ Every option is open source, built on OCCT. The first criterion of the rule pick
 ## Consequences
 
 - kernel.md sections 2.15 and 3.4.14 specify the placement, sections 4.2 and 4.3 its messages, and tests 247 to 255 and 272 its behavior. Tests 232, 233 and 235 change by spec first: the internal tooth `M8I` is section 8.9's, the left-hand case of test 232 takes section 8.9's left-hand input `M8L` (its tooth ends at the angle `pi / 4`, and the fuse gave 63 faces, where stage 1's left-hand `M8E`, never run, asked 64), and `the thread's cut dropped its tooth` is no longer a message.
-- features/thread.md and features/hole.md (stage 3, track 3A) pass the annulus and the offsets and name a copy's elements by its input history. They check the annulus against [ADR W2-2D-3](W2-2D-3-the-modeled-thread-profile.md)'s profile.
-- kernel.md section 8.9's Results and ADR W2-2B-3 point here for the call.
+- features/thread.md and features/hole.md (stage 3, track 3A) pass the annulus and the offsets and name a copy's elements by its input history. They check the annulus against [ADR 0111](0111-the-modeled-thread-profile.md)'s profile.
+- kernel.md section 8.9's Results and ADR 0100 point here for the call.
