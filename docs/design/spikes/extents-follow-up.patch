@@ -1,0 +1,4365 @@
+Kernel spike extents-follow-up: extents follow-up.
+
+Spec: docs/spec/kernel.md section 8.10 (M2 wave 2, section 8.1 item 8, ADR 0071).
+Branch: spike/kernel-extents-follow-up, kept only in the development container and never pushed.
+Last commit: 917bb74 (917bb74281ebb8ecf255884b3923e23503fda766).
+Base commit: 2a8c069 (2a8c069e1cebad5c2befe5e61e925cc9b0c6a5b9).
+
+This file is git diff 2a8c069 917bb74. To rebuild the branch's tree, check out the base commit and run git apply with this file at the root of the repository. git apply skips these lines and starts at the first diff line below.
+
+diff --git a/Cargo.lock b/Cargo.lock
+index ffc13f2..a3d0e9c 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -2702,6 +2702,7 @@ dependencies = [
+  "partsmith-budgets",
+  "partsmith-engine",
+  "partsmith-model",
++ "partsmith-occt-sys",
+  "partsmith-protocol",
+  "proptest",
+  "serde_json",
+diff --git a/crates/partsmith-occt-sys/benches/budgets.rs b/crates/partsmith-occt-sys/benches/budgets.rs
+index 4ff165b..4c24ba7 100644
+--- a/crates/partsmith-occt-sys/benches/budgets.rs
++++ b/crates/partsmith-occt-sys/benches/budgets.rs
+@@ -13,6 +13,8 @@
+ 
+ #[path = "../tests/common/mod.rs"]
+ mod common;
++#[path = "../tests/extents_follow_up_inputs.rs"]
++mod extents_follow_up_inputs;
+ 
+ #[cfg(not(target_os = "emscripten"))]
+ use std::cell::LazyCell;
+@@ -31,9 +33,9 @@ use partsmith_mesh::TessellationTolerance;
+ use partsmith_occt_sys::split;
+ use partsmith_occt_sys::{
+     Axis, EdgeRadius, GeometryKind, Interrupt, PlanarCurve, PlanarLoop, PlanarProfile,
+-    PlanarRegion, Plane, Point, Point2, Shape, SubShapeKind, TaggedCurve, Transform, Vector, cut,
+-    extrude, fillet, fuse, make_box, make_cone, make_cylinder, make_profile, make_sphere,
+-    make_torus, read_step, shell, transform, write_step,
++    PlanarRegion, Plane, Point, Point2, PollRecord, Shape, SubShapeKind, TaggedCurve, Transform,
++    Vector, cut, extrude, fillet, fuse, make_box, make_cone, make_cylinder, make_profile,
++    make_sphere, make_torus, read_step, shell, transform, write_step,
+ };
+ 
+ /// Times each operation runs; the median counts.
+@@ -471,6 +473,76 @@ fn measure_web_interrupts(report: &mut Report) {
+     );
+ }
+ 
++/// The runs of each row of the extents-follow-up spike (kernel spec section 8.1 item 4).
++const SPIKE_RUNS: usize = 5;
++
++/// Times one row of the extents-follow-up spike: the median of 5 runs of `build`, with their polls
++/// (the count, and the medians and largest of the time to the first poll, the longest gap, the
++/// time after the last and the longest of those three). The row has `budget` natively, or prints
++/// its median; a run that fails is timed, and its polls recorded, to its failure.
++fn spike_row(
++    report: &mut Report,
++    row: &str,
++    budget: Option<Duration>,
++    mut build: impl FnMut() -> Result<PollRecord, (String, Option<PollRecord>)>,
++) {
++    if !report.includes(row) {
++        return;
++    }
++    let mut records: Vec<PollRecord> = Vec::with_capacity(SPIKE_RUNS);
++    let time = median(SPIKE_RUNS, |_| {
++        let start = Instant::now();
++        let result = build();
++        let elapsed = start.elapsed();
++        match result {
++            Ok(record) => records.push(record),
++            Err((error, record)) => {
++                println!("{row}: {error}");
++                records.extend(record);
++            }
++        }
++        elapsed
++    });
++    if let Some(record) = records.first() {
++        let median_and_most = |measure: fn(&PollRecord) -> Duration| {
++            let mut values: Vec<Duration> = records.iter().map(measure).collect();
++            values.sort();
++            (values[values.len() / 2], values[values.len() - 1])
++        };
++        let (first, first_most) = median_and_most(|record| record.first);
++        let (longest, longest_most) = median_and_most(|record| record.longest);
++        let (last, last_most) = median_and_most(|record| record.last);
++        // The longest time without a poll: before the first, between two or after the last.
++        let (unpolled, unpolled_most) =
++            median_and_most(|record| record.first.max(record.longest).max(record.last));
++        println!(
++            "{row}: polls {} first {first:.3?} (most {first_most:.3?}) longest {longest:.3?} (most {longest_most:.3?}) last {last:.3?} (most {last_most:.3?}) unpolled {unpolled:.3?} (most {unpolled_most:.3?})",
++            record.count
++        );
++    }
++    match budget {
++        Some(budget) if cfg!(not(target_os = "emscripten")) => {
++            report.record_time(row, time, budget);
++        }
++        _ => println!("{row}: median {time:.3?} (no budget)"),
++    }
++}
++
++/// The rows of the extents-follow-up spike (kernel spec section 8.10): every input with each
++/// construction, named `extents-follow-up <input> <variant>`. Natively `RECT` up to the cone has
++/// 30 ms, the tapered B-spline region 60 ms and `RING` up to the plane at 60 degrees 30 ms; the
++/// other rows, and every row under Node, print their medians.
++fn measure_extents_follow_up(report: &mut Report) {
++    for run in extents_follow_up_inputs::runs() {
++        let row = format!("extents-follow-up {}", run.name());
++        spike_row(report, &row, run.budget, || {
++            run.build(&Interrupt::new())
++                .map(|result| result.polls)
++                .map_err(|failure| (failure.error.detail(), failure.polls))
++        });
++    }
++}
++
+ fn main() -> ExitCode {
+     let mut report = Report::from_arguments();
+ 
+@@ -754,6 +826,7 @@ fn main() -> ExitCode {
+     }
+     #[cfg(target_os = "emscripten")]
+     measure_web_interrupts(&mut report);
++    measure_extents_follow_up(&mut report);
+ 
+     report.finish()
+ }
+diff --git a/crates/partsmith-occt-sys/build.rs b/crates/partsmith-occt-sys/build.rs
+index f8596a7..b4eb53d 100644
+--- a/crates/partsmith-occt-sys/build.rs
++++ b/crates/partsmith-occt-sys/build.rs
+@@ -54,6 +54,7 @@ const SOURCES: &[&str] = &[
+     "cpp/validity.cpp",
+     "cpp/history.cpp",
+     "cpp/interrupt.cpp",
++    "cpp/prism_extents.cpp",
+ ];
+ 
+ fn main() {
+diff --git a/crates/partsmith-occt-sys/cpp/internal.h b/crates/partsmith-occt-sys/cpp/internal.h
+index fe181aa..3c2ac5b 100644
+--- a/crates/partsmith-occt-sys/cpp/internal.h
++++ b/crates/partsmith-occt-sys/cpp/internal.h
+@@ -70,6 +70,8 @@ class Polls {
+   Polls() : Polls(Handle(Interruption)()) {}
+   // The polls of a call that stops once `interrupt` is requested.
+   explicit Polls(const Interrupt &interrupt) : Polls(Handle(Interruption)(new Interruption(interrupt))) {}
++  // The polls of a call through `indicator`, for the prism-extents spike's recording indicator.
++  explicit Polls(const Handle(Interruption) &indicator);
+   Polls(const Polls &) = delete;
+   Polls &operator=(const Polls &) = delete;
+ 
+@@ -96,8 +98,6 @@ class Polls {
+   }
+ 
+  private:
+-  explicit Polls(const Handle(Interruption) &indicator);
+-
+   // Raises Partsmith_Canceled naming `algorithm` when the indicator has answered true.
+   void stop_if_answered(const char *algorithm) const;
+ 
+@@ -256,6 +256,12 @@ void store_result_pcurves(CheckInputs &inputs, const TopoDS_Shape &result);
+ // unchanged face of an input.
+ bool changed_part_valid(const TopoDS_Shape &shape, const CheckInputs &inputs);
+ 
++// Repairs an invalid result with ShapeFix_Shape on a copy (the result may share sub-shapes with
++// the operation's inputs). When the whole repaired result is valid, and still holds a solid if
++// `shape` held one, replaces `shape` with it, merges the repair into `history` and returns true.
++// Otherwise leaves both as they were and returns false. `polls` polls before each step.
++bool repair(TopoDS_Shape &shape, const Handle(BRepTools_History) &history, Polls &polls);
++
+ // Checks what the operation produced or changed in its result relative to `inputs`, the shapes
+ // it ran on, with the checks of BRepCheck_Analyzer (the whole result when no unchanged face of
+ // an input is in it). An invalid result is repaired with ShapeFix_Shape (on a copy, so shared
+diff --git a/crates/partsmith-occt-sys/cpp/prism_extents.cpp b/crates/partsmith-occt-sys/cpp/prism_extents.cpp
+new file mode 100644
+index 0000000..fc13762
+--- /dev/null
++++ b/crates/partsmith-occt-sys/cpp/prism_extents.cpp
+@@ -0,0 +1,1290 @@
++// The extents of kernel spec sections 8.5 and 8.10. Section 8.5's Decision took a prism through the
++// body split by BRepAlgoAPI_Splitter at the target's surface or at the target and kept on the
++// profile's side, and BRepOffsetAPI_DraftAngle on the prism's lateral faces for a taper. The
++// extents-follow-up spike (section 8.10) runs them as section 3.4.3 builds them, with what it
++// widens: cone targets, profiles of several regions, a start face, tapers up to a cylinder or a
++// shape, the cutting cylinder's frame turned away from the profile and a check of the inward
++// taper whose lateral faces meet. It also builds revolve up to a face, by the split revolution
++// and by BRepFeat_MakeRevol. The spike's indicator records when it is polled (section 8.1 item
++// 4).
++#include <algorithm>
++#include <chrono>
++#include <cmath>
++#include <exception>
++#include <initializer_list>
++#include <optional>
++#include <string>
++#include <tuple>
++#include <utility>
++#include <vector>
++
++#include <BRepAdaptor_Curve.hxx>
++#include <BRepAdaptor_Surface.hxx>
++#include <BRepAlgoAPI_Splitter.hxx>
++#include <BRepBndLib.hxx>
++#include <BRepBuilderAPI_MakeEdge.hxx>
++#include <BRepBuilderAPI_MakeFace.hxx>
++#include <BRepBuilderAPI_MakeVertex.hxx>
++#include <BRepBuilderAPI_MakeWire.hxx>
++#include <BRepBuilderAPI_Transform.hxx>
++#include <BRepCheck_Analyzer.hxx>
++#include <BRepClass3d_SolidClassifier.hxx>
++#include <BRepClass_FaceClassifier.hxx>
++#include <BRepFeat_MakeRevol.hxx>
++#include <BRepGProp.hxx>
++#include <BRepOffsetAPI_DraftAngle.hxx>
++#include <BRepOffsetAPI_MakeOffset.hxx>
++#include <BRepPrimAPI_MakePrism.hxx>
++#include <BRepPrimAPI_MakeRevol.hxx>
++#include <BRep_Builder.hxx>
++#include <BRep_Tool.hxx>
++#include <Bnd_Box.hxx>
++#include <ElSLib.hxx>
++#include <GProp_GProps.hxx>
++#include <GeomAPI_ProjectPointOnSurf.hxx>
++#include <Geom_BSplineCurve.hxx>
++#include <Geom_Ellipse.hxx>
++#include <Geom_RectangularTrimmedSurface.hxx>
++#include <IntAna_IntConicQuad.hxx>
++#include <IntAna_Quadric.hxx>
++#include <TColStd_Array1OfInteger.hxx>
++#include <TColStd_Array1OfReal.hxx>
++#include <TColgp_Array1OfPnt.hxx>
++#include <TopExp.hxx>
++#include <TopExp_Explorer.hxx>
++#include <TopTools_IndexedMapOfShape.hxx>
++#include <TopTools_MapOfShape.hxx>
++#include <TopoDS.hxx>
++#include <TopoDS_Compound.hxx>
++#include <TopoDS_Iterator.hxx>
++#include <gp_Ax1.hxx>
++#include <gp_Elips.hxx>
++#include <gp_Lin.hxx>
++#include <gp_Pln.hxx>
++#include <gp_Trsf.hxx>
++
++#include "partsmith-occt-sys/cpp/internal.h"
++
++namespace partsmith {
++namespace occt {
++
++using namespace detail;
++
++namespace {
++
++using Clock = std::chrono::steady_clock;
++
++// The milliseconds of a duration.
++double milliseconds(Clock::duration duration) {
++  return std::chrono::duration<double, std::milli>(duration).count();
++}
++
++// The spike's indicator: answers as the shim's indicator does, and records the time of each
++// poll, so the spike can report the polls of a call and the longest gap between them.
++class PollRecorder : public Interruption {
++ public:
++  explicit PollRecorder(const Interrupt &interrupt)
++      : Interruption(interrupt), start_(Clock::now()), last_(start_) {}
++
++  Standard_Boolean UserBreak() override {
++    const Clock::time_point now = Clock::now();
++    if (count_ == 0) {
++      first_ = now - start_;
++    } else if (now - last_ > longest_) {
++      longest_ = now - last_;
++      longest_after_ = count_;
++    }
++    last_ = now;
++    ++count_;
++    return Interruption::UserBreak();
++  }
++
++  // The polls so far, with the time from the last one to now as the end of the call.
++  PollData data() const {
++    const Clock::time_point now = Clock::now();
++    return PollData{count_,         milliseconds(first_),      milliseconds(longest_),
++                    longest_after_, milliseconds(now - last_), milliseconds(now - start_)};
++  }
++
++ private:
++  Clock::time_point start_;
++  Clock::time_point last_;
++  Clock::duration first_{};
++  Clock::duration longest_{};
++  std::uint64_t longest_after_ = 0;
++  std::uint64_t count_ = 0;
++};
++
++// Keeps the polls of a call that fails: when the call leaves by an exception, writes the
++// recorder's polls until then to `polls`, since the bridge passes on only the exception's message.
++class FailedPolls {
++ public:
++  FailedPolls(const PollRecorder &recorder, PollData &polls)
++      : recorder_(recorder), polls_(polls), exceptions_(std::uncaught_exceptions()) {}
++  FailedPolls(const FailedPolls &) = delete;
++  FailedPolls &operator=(const FailedPolls &) = delete;
++
++  ~FailedPolls() {
++    if (std::uncaught_exceptions() > exceptions_) {
++      polls_ = recorder_.data();
++    }
++  }
++
++ private:
++  const PollRecorder &recorder_;
++  PollData &polls_;
++  int exceptions_;
++};
++
++// How far a prism through the target reaches past the farthest corner of their bounding box.
++constexpr double kThroughMargin = 1.0;
++
++// How far a cutting face reaches past the solid it cuts, in its surface's parameters.
++constexpr double kCuttingMargin = 1.0;
++
++// The points sampled along each edge of a face, and across each direction of its parameters.
++constexpr int kEdgeSamples = 10;
++constexpr int kGridSamples = 8;
++
++// The messages of section 3.4.3 items 3 and 5's statuses, and of the spike's check of a closing
++// taper.
++const char *const kNotReached = "The extrusion meets no point of the face or shape it ends on.";
++const char *const kPartlyReached =
++    "Only part of the profile meets the face or shape the extrusion ends on.";
++const char *const kStartsInside = "The profile starts inside the shape the extrusion ends on.";
++const char *const kTaperCloses =
++    "The taper closes part of the profile before the end of the extrusion.";
++
++// A face, an edge or a vertex that a builder names as the start or the end of a profile face,
++// edge or vertex.
++struct Cap {
++  TopoDS_Shape element;
++  TopoDS_Shape input;
++  bool end;
++};
++
++// A construction as built, before its checks: the shape, the history of the profile's and the
++// target's copies and of the cutting faces, the faces whose images are its start caps, its end
++// (end caps, or for a shape end the target's faces) and the far cap of a prism through the
++// target, and the faces, edges and vertices its builders name as the start or the end of a
++// profile element.
++struct Built {
++  TopoDS_Shape shape;
++  Handle(BRepTools_History) history = new BRepTools_History;
++  TopTools_ListOfShape start;
++  TopTools_ListOfShape end;
++  bool shape_end = false;
++  TopTools_ListOfShape far;
++  std::vector<Cap> caps;
++};
++
++// The name of a status of the draft.
++const char *status_name(Draft_ErrorStatus status) {
++  switch (status) {
++    case Draft_NoError:
++      return "Draft_NoError";
++    case Draft_FaceRecomputation:
++      return "Draft_FaceRecomputation";
++    case Draft_EdgeRecomputation:
++      return "Draft_EdgeRecomputation";
++    case Draft_VertexRecomputation:
++      return "Draft_VertexRecomputation";
++  }
++  return "an unknown draft status";
++}
++
++// The name of a status of BRepFeat_MakeRevol.
++const char *status_name(BRepFeat_StatusError status) {
++  switch (status) {
++    case BRepFeat_OK:
++      return "BRepFeat_OK";
++    case BRepFeat_BadDirect:
++      return "BRepFeat_BadDirect";
++    case BRepFeat_BadIntersect:
++      return "BRepFeat_BadIntersect";
++    case BRepFeat_EmptyBaryCurve:
++      return "BRepFeat_EmptyBaryCurve";
++    case BRepFeat_EmptyCutResult:
++      return "BRepFeat_EmptyCutResult";
++    case BRepFeat_FalseSide:
++      return "BRepFeat_FalseSide";
++    case BRepFeat_IncDirection:
++      return "BRepFeat_IncDirection";
++    case BRepFeat_IncSlidFace:
++      return "BRepFeat_IncSlidFace";
++    case BRepFeat_IncParameter:
++      return "BRepFeat_IncParameter";
++    case BRepFeat_IncTypes:
++      return "BRepFeat_IncTypes";
++    case BRepFeat_IntervalOverlap:
++      return "BRepFeat_IntervalOverlap";
++    case BRepFeat_InvFirstShape:
++      return "BRepFeat_InvFirstShape";
++    case BRepFeat_InvOption:
++      return "BRepFeat_InvOption";
++    case BRepFeat_InvShape:
++      return "BRepFeat_InvShape";
++    case BRepFeat_LocOpeNotDone:
++      return "BRepFeat_LocOpeNotDone";
++    case BRepFeat_LocOpeInvNotDone:
++      return "BRepFeat_LocOpeInvNotDone";
++    case BRepFeat_NoExtFace:
++      return "BRepFeat_NoExtFace";
++    case BRepFeat_NoFaceProf:
++      return "BRepFeat_NoFaceProf";
++    case BRepFeat_NoGluer:
++      return "BRepFeat_NoGluer";
++    case BRepFeat_NoIntersectF:
++      return "BRepFeat_NoIntersectF";
++    case BRepFeat_NoIntersectU:
++      return "BRepFeat_NoIntersectU";
++    case BRepFeat_NoParts:
++      return "BRepFeat_NoParts";
++    case BRepFeat_NoProjPt:
++      return "BRepFeat_NoProjPt";
++    case BRepFeat_NotInitialized:
++      return "BRepFeat_NotInitialized";
++    case BRepFeat_NotYetImplemented:
++      return "BRepFeat_NotYetImplemented";
++    case BRepFeat_NullRealTool:
++      return "BRepFeat_NullRealTool";
++    case BRepFeat_NullToolF:
++      return "BRepFeat_NullToolF";
++    case BRepFeat_NullToolU:
++      return "BRepFeat_NullToolU";
++  }
++  return "an unknown BRepFeat status";
++}
++
++// The images of `element` in `history`: its Modified images, or itself when the history keeps
++// it.
++TopTools_ListOfShape images_of(const TopoDS_Shape &element,
++                               const Handle(BRepTools_History) &history) {
++  TopTools_ListOfShape images = history->Modified(element);
++  if (images.IsEmpty() && !history->IsRemoved(element)) {
++    images.Append(element);
++  }
++  return images;
++}
++
++// The images in `history` of the shapes of `named`, once each.
++TopTools_MapOfShape image_set(const TopTools_ListOfShape &named,
++                              const Handle(BRepTools_History) &history) {
++  TopTools_MapOfShape images;
++  for (const TopoDS_Shape &shape : named) {
++    for (const TopoDS_Shape &image : images_of(shape, history)) {
++      images.Add(image);
++    }
++  }
++  return images;
++}
++
++// Appends the faces of `shape` to `faces`.
++void add_faces(TopTools_ListOfShape &faces, const TopoDS_Shape &shape) {
++  for (TopExp_Explorer explorer(shape, TopAbs_FACE); explorer.More(); explorer.Next()) {
++    faces.Append(explorer.Current());
++  }
++}
++
++// The faces of a profile: its face, or the faces of a profile of several regions.
++std::vector<TopoDS_Face> faces_of(const TopoDS_Shape &profile) {
++  std::vector<TopoDS_Face> faces;
++  for (TopExp_Explorer explorer(profile, TopAbs_FACE); explorer.More(); explorer.Next()) {
++    faces.push_back(TopoDS::Face(explorer.Current()));
++  }
++  if (faces.empty()) {
++    raise_invalid_input("The extrude needs a profile with at least one region.");
++  }
++  return faces;
++}
++
++// The plane of a profile's face, with its normal on the side the face's orientation gives.
++gp_Pln profile_plane(const TopoDS_Face &face) {
++  gp_Pln plane = BRepAdaptor_Surface(face, Standard_False).Plane();
++  if (face.Orientation() == TopAbs_REVERSED) {
++    plane.SetAxis(plane.Axis().Reversed());
++  }
++  return plane;
++}
++
++// The bounding box of the shapes that are not null.
++Bnd_Box box_of(std::initializer_list<TopoDS_Shape> shapes) {
++  Bnd_Box box;
++  for (const TopoDS_Shape &shape : shapes) {
++    if (!shape.IsNull()) {
++      BRepBndLib::Add(shape, box);
++    }
++  }
++  return box;
++}
++
++// The largest value of (corner - origin) . direction over the 8 corners of `box`.
++double farthest_along(const Bnd_Box &box, const gp_Pnt &origin, const gp_Dir &direction) {
++  double farthest = RealFirst();
++  for (const double x : {box.CornerMin().X(), box.CornerMax().X()}) {
++    for (const double y : {box.CornerMin().Y(), box.CornerMax().Y()}) {
++      for (const double z : {box.CornerMin().Z(), box.CornerMax().Z()}) {
++        farthest = std::max(farthest, gp_Vec(origin, gp_Pnt(x, y, z)).Dot(gp_Vec(direction)));
++      }
++    }
++  }
++  return farthest;
++}
++
++// Moves `shape` by `motion` (BRepBuilderAPI_Transform, which locates it without copying) and
++// merges the move into `history`, so the moved elements stay images of the shape's.
++TopoDS_Shape moved(const TopoDS_Shape &shape, const gp_Trsf &motion,
++                   const Handle(BRepTools_History) &history, Polls &polls) {
++  polls.before("BRepBuilderAPI_Transform");
++  BRepBuilderAPI_Transform transform(shape, motion, Standard_False);
++  if (!transform.IsDone()) {
++    raise_not_done("BRepBuilderAPI_Transform could not move the profile");
++  }
++  merge_history(history, history_of(shape, transform));
++  return transform.Shape();
++}
++
++// The parameter bounds on `surface` of the corners of `box`, kCuttingMargin wider on each side:
++// the parameters of their projections on the surface (ElSLib), or on a cone with `cone_heights`
++// the v of the cone's point at each corner's height along its axis.
++void corner_parameters(const BRepAdaptor_Surface &surface, const Bnd_Box &box, bool cone_heights,
++                       double &u_min, double &u_max, double &v_min, double &v_max) {
++  u_min = v_min = RealLast();
++  u_max = v_max = RealFirst();
++  for (const double x : {box.CornerMin().X(), box.CornerMax().X()}) {
++    for (const double y : {box.CornerMin().Y(), box.CornerMax().Y()}) {
++      for (const double z : {box.CornerMin().Z(), box.CornerMax().Z()}) {
++        const gp_Pnt corner(x, y, z);
++        double u_parameter = 0.0;
++        double v_parameter = 0.0;
++        switch (surface.GetType()) {
++          case GeomAbs_Plane:
++            ElSLib::Parameters(surface.Plane(), corner, u_parameter, v_parameter);
++            break;
++          case GeomAbs_Cylinder:
++            ElSLib::Parameters(surface.Cylinder(), corner, u_parameter, v_parameter);
++            break;
++          default: {
++            const gp_Cone cone = surface.Cone();
++            ElSLib::Parameters(cone, corner, u_parameter, v_parameter);
++            if (cone_heights) {
++              const gp_Vec along(cone.Axis().Direction());
++              v_parameter = gp_Vec(cone.Location(), corner).Dot(along) / std::cos(cone.SemiAngle());
++            }
++            break;
++          }
++        }
++        u_min = std::min(u_min, u_parameter);
++        u_max = std::max(u_max, u_parameter);
++        v_min = std::min(v_min, v_parameter);
++        v_max = std::max(v_max, v_parameter);
++      }
++    }
++  }
++  u_min -= kCuttingMargin;
++  u_max += kCuttingMargin;
++  v_min -= kCuttingMargin;
++  v_max += kCuttingMargin;
++}
++
++// The angle on `surface` (a cylinder or a cone) of the first point where `line` meets it at or
++// after the line's origin, or nothing when it never does.
++std::optional<double> meeting_angle(const BRepAdaptor_Surface &surface, const gp_Lin &line) {
++  const IntAna_IntConicQuad meeting =
++      surface.GetType() == GeomAbs_Cylinder
++          ? IntAna_IntConicQuad(line, IntAna_Quadric(surface.Cylinder()))
++          : IntAna_IntConicQuad(line, IntAna_Quadric(surface.Cone()));
++  if (!meeting.IsDone() || meeting.IsParallel() || meeting.IsInQuadric()) {
++    return std::nullopt;
++  }
++  std::optional<double> first;
++  gp_Pnt point;
++  for (int index = 1; index <= meeting.NbPoints(); ++index) {
++    const double along = meeting.ParamOnConic(index);
++    if (along >= 0.0 && (!first || along < *first)) {
++      first = along;
++      point = meeting.Point(index);
++    }
++  }
++  if (!first) {
++    return std::nullopt;
++  }
++  double u_parameter = 0.0;
++  double v_parameter = 0.0;
++  if (surface.GetType() == GeomAbs_Cylinder) {
++    ElSLib::Parameters(surface.Cylinder(), point, u_parameter, v_parameter);
++  } else {
++    ElSLib::Parameters(surface.Cone(), point, u_parameter, v_parameter);
++  }
++  return u_parameter;
++}
++
++// A face on the surface of `target` that reaches past everything in `cut`, so it cuts `cut`
++// wherever `cut` crosses the surface (section 3.4.3 item 5): on a plane, the plane over the
++// corners' parameters widened by kCuttingMargin; on a cylinder or a cone, the full turn over the
++// corners' v range widened by kCuttingMargin. With `turned_from`, a cylinder's or a cone's frame
++// is turned about its axis so that its seam lies opposite the point where that line first meets
++// the surface (section 8.10's turned frame); a line that never meets it keeps the target's frame.
++// `cone_heights` picks a cone's v range (corner_parameters).
++TopoDS_Face cutting_face(const TopoDS_Face &target, const TopoDS_Shape &cut,
++                         const std::optional<gp_Lin> &turned_from, bool cone_heights) {
++  const BRepAdaptor_Surface surface(target, Standard_False);
++  const GeomAbs_SurfaceType type = surface.GetType();
++  if (type != GeomAbs_Plane && type != GeomAbs_Cylinder && type != GeomAbs_Cone) {
++    raise_invalid_input("The extrude reaches planar, cylindrical and conical faces only.");
++  }
++  double u_min = 0.0;
++  double u_max = 0.0;
++  double v_min = 0.0;
++  double v_max = 0.0;
++  corner_parameters(surface, box_of({cut}), cone_heights, u_min, u_max, v_min, v_max);
++  if (type == GeomAbs_Plane) {
++    return BRepBuilderAPI_MakeFace(surface.Plane(), u_min, u_max, v_min, v_max).Face();
++  }
++  std::optional<double> seam_turn;
++  if (turned_from) {
++    if (const std::optional<double> angle = meeting_angle(surface, *turned_from)) {
++      seam_turn = *angle + M_PI;
++    }
++  }
++  if (type == GeomAbs_Cylinder) {
++    gp_Cylinder cylinder = surface.Cylinder();
++    if (seam_turn) {
++      cylinder.Rotate(cylinder.Axis(), *seam_turn);
++    }
++    return BRepBuilderAPI_MakeFace(cylinder, 0.0, 2.0 * M_PI, v_min, v_max).Face();
++  }
++  gp_Cone cone = surface.Cone();
++  if (seam_turn) {
++    cone.Rotate(cone.Axis(), *seam_turn);
++  }
++  return BRepBuilderAPI_MakeFace(cone, 0.0, 2.0 * M_PI, v_min, v_max).Face();
++}
++
++// A prism of `profile` (a face or a compound of faces) along `along` (BRepPrimAPI_MakePrism,
++// which copies the profile), with its history after `before`, the history of the profile's move,
++// and its caps and their edges and vertices (FirstShape and LastShape).
++Built make_prism(const TopoDS_Shape &profile, const gp_Vec &along,
++                 const Handle(BRepTools_History) &before, Polls &polls) {
++  // The prism builds in its constructor, which takes no progress range.
++  polls.before("BRepPrimAPI_MakePrism");
++  BRepPrimAPI_MakePrism prism(profile, along, Standard_True, Standard_True);
++  if (!prism.IsDone()) {
++    raise_not_done("BRepPrimAPI_MakePrism could not sweep the profile");
++  }
++  Built built;
++  built.shape = prism.Shape();
++  merge_history(built.history, before);
++  merge_history(built.history, history_of(profile, prism));
++  add_faces(built.start, prism.FirstShape());
++  add_faces(built.far, prism.LastShape());
++  for (const TopAbs_ShapeEnum type : {TopAbs_FACE, TopAbs_EDGE, TopAbs_VERTEX}) {
++    TopTools_IndexedMapOfShape elements;
++    TopExp::MapShapes(profile, type, elements);
++    for (int index = 1; index <= elements.Extent(); ++index) {
++      built.caps.push_back(Cap{prism.FirstShape(elements(index)), elements(index), false});
++      built.caps.push_back(Cap{prism.LastShape(elements(index)), elements(index), true});
++    }
++  }
++  return built;
++}
++
++// Turns the lateral faces of the prism `built`, the faces its history names Generated of an edge
++// of `profile`, by `taper` with BRepOffsetAPI_DraftAngle (section 3.4.3 item 4): direction
++// `direction`, angle -taper and the neutral plane through `neutral` with normal `direction`, so
++// a positive taper turns them outward.
++void draft(Built &built, const TopoDS_Shape &profile, const gp_Dir &direction,
++           const gp_Pnt &neutral, double taper, Polls &polls) {
++  polls.before("BRepOffsetAPI_DraftAngle::Add");
++  BRepOffsetAPI_DraftAngle drafted(built.shape);
++  const gp_Pln plane(neutral, direction);
++  TopTools_IndexedMapOfShape edges;
++  TopExp::MapShapes(profile, TopAbs_EDGE, edges);
++  for (int index = 1; index <= edges.Extent(); ++index) {
++    for (const TopoDS_Shape &lateral : built.history->Generated(edges(index))) {
++      if (lateral.ShapeType() != TopAbs_FACE) {
++        continue;
++      }
++      // A positive angle turns the face toward the inside of the prism.
++      drafted.Add(TopoDS::Face(lateral), direction, -taper, plane);
++      if (!drafted.AddDone()) {
++        raise_not_done("BRepOffsetAPI_DraftAngle could not add the face of profile edge " +
++                       std::to_string(index) + ": " + status_name(drafted.Status()));
++      }
++    }
++  }
++  polls.run("BRepOffsetAPI_DraftAngle",
++            [&](const Message_ProgressRange &range) { drafted.Build(range); });
++  if (!drafted.IsDone()) {
++    raise_not_done(std::string("BRepOffsetAPI_DraftAngle failed: ") +
++                   status_name(drafted.Status()));
++  }
++  // The draft's Modified and Generated name faces only. Its ModifiedShape names the edges and
++  // vertices too, which the history then records as modified.
++  polls.before("BRepOffsetAPI_DraftAngle::ModifiedShape");
++  const Handle(BRepTools_History) history = history_of(built.shape, drafted);
++  for (const TopAbs_ShapeEnum type : {TopAbs_EDGE, TopAbs_VERTEX}) {
++    TopTools_IndexedMapOfShape elements;
++    TopExp::MapShapes(built.shape, type, elements);
++    for (int index = 1; index <= elements.Extent(); ++index) {
++      const TopoDS_Shape image = drafted.ModifiedShape(elements(index));
++      if (!image.IsNull() && !image.IsSame(elements(index))) {
++        history->AddModified(elements(index), image);
++      }
++    }
++  }
++  polls.before("BRepTools_History::Merge");
++  merge_history(built.history, history);
++  built.shape = drafted.Shape();
++}
++
++// Whether the inset of `face` by `inset` (BRepOffsetAPI_MakeOffset joined by intersection, as
++// the draft joins its faces) keeps every wire and gives each edge an image. The offset of a
++// curve other than a line or a circle can come in several edges.
++bool inset_stays_open(const TopoDS_Face &face, double inset) {
++  BRepOffsetAPI_MakeOffset offset(face, GeomAbs_Intersection);
++  offset.Perform(-inset);
++  if (!offset.IsDone()) {
++    return false;
++  }
++  int wires = 0;
++  for (TopoDS_Iterator iterator(face); iterator.More(); iterator.Next()) {
++    ++wires;
++  }
++  int images = 0;
++  for (TopExp_Explorer explorer(offset.Shape(), TopAbs_WIRE); explorer.More(); explorer.Next()) {
++    ++images;
++  }
++  if (images != wires) {
++    return false;
++  }
++  for (TopExp_Explorer edges(face, TopAbs_EDGE); edges.More(); edges.Next()) {
++    if (offset.Generated(edges.Current()).IsEmpty()) {
++      return false;
++    }
++  }
++  return true;
++}
++
++// The spike's check of an inward taper whose lateral faces meet (section 8.10): raises
++// Partsmith_TaperCloses when the inset of a face of the profile by `inset` does not stay open,
++// or when the offset fails.
++void require_open_taper(const std::vector<TopoDS_Face> &faces, double inset, Polls &polls) {
++  for (const TopoDS_Face &face : faces) {
++    polls.before("BRepOffsetAPI_MakeOffset");
++    bool open = false;
++    try {
++      open = inset_stays_open(face, inset);
++    } catch (const Standard_Failure &) {
++      open = false;
++    }
++    if (!open) {
++      throw Partsmith_TaperCloses(kTaperCloses);
++    }
++  }
++}
++
++// Splits `built` at `tools` with BRepAlgoAPI_Splitter (section 3.4.5's settings) and merges the
++// split into its history. Returns the solids of the split.
++std::vector<TopoDS_Shape> split(Built &built, const TopTools_ListOfShape &tools, Polls &polls) {
++  BRepAlgoAPI_Splitter splitter;
++  TopTools_ListOfShape arguments;
++  arguments.Append(built.shape);
++  splitter.SetArguments(arguments);
++  splitter.SetTools(tools);
++  set_boolean_options(splitter);
++  polls.run("BRepAlgoAPI_Splitter",
++            [&](const Message_ProgressRange &range) { splitter.Build(range); });
++  require_no_errors(splitter, "BRepAlgoAPI_Splitter");
++  polls.before("BRepTools_History::Merge");
++  merge_history(built.history, splitter.History());
++  std::vector<TopoDS_Shape> solids;
++  for (TopExp_Explorer explorer(splitter.Shape(), TopAbs_SOLID); explorer.More();
++       explorer.Next()) {
++    solids.push_back(explorer.Current());
++  }
++  return solids;
++}
++
++// Whether a face of `solid` is in `faces`.
++bool holds_any(const TopoDS_Shape &solid, const TopTools_MapOfShape &faces) {
++  for (TopExp_Explorer explorer(solid, TopAbs_FACE); explorer.More(); explorer.Next()) {
++    if (faces.Contains(explorer.Current())) {
++      return true;
++    }
++  }
++  return false;
++}
++
++// The faces of `solids` that are in `faces`, as they lie in their solids.
++TopTools_ListOfShape faces_in(const std::vector<TopoDS_Shape> &solids,
++                              const TopTools_MapOfShape &faces) {
++  TopTools_ListOfShape found;
++  for (const TopoDS_Shape &solid : solids) {
++    for (TopExp_Explorer explorer(solid, TopAbs_FACE); explorer.More(); explorer.Next()) {
++      if (faces.Contains(explorer.Current())) {
++        found.Append(explorer.Current());
++      }
++    }
++  }
++  return found;
++}
++
++// Points of a face: its vertices, kEdgeSamples points inside each edge's range, and the centers
++// of a kGridSamples by kGridSamples grid over its parameters that lie inside it (section 3.4.3
++// item 6).
++std::vector<gp_Pnt> sample_points(const TopoDS_Face &face) {
++  std::vector<gp_Pnt> points;
++  TopTools_IndexedMapOfShape vertices;
++  TopExp::MapShapes(face, TopAbs_VERTEX, vertices);
++  for (int index = 1; index <= vertices.Extent(); ++index) {
++    points.push_back(BRep_Tool::Pnt(TopoDS::Vertex(vertices(index))));
++  }
++  TopTools_IndexedMapOfShape edges;
++  TopExp::MapShapes(face, TopAbs_EDGE, edges);
++  for (int index = 1; index <= edges.Extent(); ++index) {
++    const TopoDS_Edge &edge = TopoDS::Edge(edges(index));
++    if (BRep_Tool::Degenerated(edge)) {
++      continue;
++    }
++    const BRepAdaptor_Curve curve(edge);
++    const double first = curve.FirstParameter();
++    const double step = (curve.LastParameter() - first) / kEdgeSamples;
++    for (int sample = 0; sample < kEdgeSamples; ++sample) {
++      points.push_back(curve.Value(first + (sample + 0.5) * step));
++    }
++  }
++  const BRepAdaptor_Surface surface(face);
++  const double u_step = (surface.LastUParameter() - surface.FirstUParameter()) / kGridSamples;
++  const double v_step = (surface.LastVParameter() - surface.FirstVParameter()) / kGridSamples;
++  for (int column = 0; column < kGridSamples; ++column) {
++    for (int row = 0; row < kGridSamples; ++row) {
++      const gp_Pnt2d parameters(surface.FirstUParameter() + (column + 0.5) * u_step,
++                                surface.FirstVParameter() + (row + 0.5) * v_step);
++      const BRepClass_FaceClassifier inside(face, parameters, kLinear);
++      if (inside.State() == TopAbs_IN) {
++        points.push_back(surface.Value(parameters.X(), parameters.Y()));
++      }
++    }
++  }
++  return points;
++}
++
++// How many samples of `faces` lie outside `target` (BRepClass_FaceClassifier at kLinear), and
++// how many there are.
++std::pair<std::size_t, std::size_t> outside_samples(const TopTools_ListOfShape &faces,
++                                                    const TopoDS_Face &target) {
++  std::size_t outside = 0;
++  std::size_t total = 0;
++  for (const TopoDS_Shape &face : faces) {
++    for (const gp_Pnt &point : sample_points(TopoDS::Face(face))) {
++      ++total;
++      if (BRepClass_FaceClassifier(target, point, kLinear).State() == TopAbs_OUT) {
++        ++outside;
++      }
++    }
++  }
++  return {outside, total};
++}
++
++// Section 3.4.3 item 5's checks of the kept solids, in order: no image of the end's faces, or
++// every sample of the end faces outside `target` (for a face end), is not reached; an image of
++// the far cap, or some sample outside, is reached in part.
++void require_reached(const std::vector<TopoDS_Shape> &kept, const Built &built,
++                     const std::optional<TopoDS_Face> &target, Polls &polls) {
++  polls.before("BRepClass_FaceClassifier");
++  const TopTools_ListOfShape ends = faces_in(kept, image_set(built.end, built.history));
++  if (ends.IsEmpty()) {
++    throw Partsmith_TargetNotReached(kNotReached);
++  }
++  std::pair<std::size_t, std::size_t> samples{0, 0};
++  if (target) {
++    samples = outside_samples(ends, *target);
++    if (samples.first == samples.second) {
++      throw Partsmith_TargetNotReached(kNotReached);
++    }
++  }
++  const TopTools_MapOfShape far = image_set(built.far, built.history);
++  for (const TopoDS_Shape &solid : kept) {
++    if (holds_any(solid, far)) {
++      throw Partsmith_TargetPartlyReached(kPartlyReached);
++    }
++  }
++  if (samples.first > 0) {
++    throw Partsmith_TargetPartlyReached(kPartlyReached);
++  }
++}
++
++// Section 3.4.3 item 3's check of a shape end: a sample of a face of the moved profile inside a
++// solid of `target` (BRepClass3d_SolidClassifier at kLinear) starts inside it.
++void require_outside(const TopoDS_Shape &profile, const TopoDS_Shape &target, Polls &polls) {
++  polls.before("BRepClass3d_SolidClassifier");
++  for (TopExp_Explorer solids(target, TopAbs_SOLID); solids.More(); solids.Next()) {
++    BRepClass3d_SolidClassifier classifier(solids.Current());
++    for (const TopoDS_Face &face : faces_of(profile)) {
++      for (const gp_Pnt &point : sample_points(face)) {
++        classifier.Perform(point, kLinear);
++        if (classifier.State() == TopAbs_IN) {
++          throw Partsmith_TargetStartsInside(kStartsInside);
++        }
++      }
++    }
++  }
++}
++
++// The pieces in which a sample of a face of `profile` lies (BRepClass3d_SolidClassifier at
++// kLinear): the pieces that hold the profile.
++std::vector<TopoDS_Shape> pieces_holding(const std::vector<TopoDS_Shape> &pieces,
++                                         const TopoDS_Shape &profile, Polls &polls) {
++  polls.before("BRepClass3d_SolidClassifier");
++  std::vector<TopoDS_Shape> holding;
++  for (const TopoDS_Shape &piece : pieces) {
++    BRepClass3d_SolidClassifier classifier(piece);
++    bool holds = false;
++    for (const TopoDS_Face &face : faces_of(profile)) {
++      for (const gp_Pnt &point : sample_points(face)) {
++        classifier.Perform(point, kLinear);
++        holds = holds || classifier.State() == TopAbs_IN;
++      }
++    }
++    if (holds) {
++      holding.push_back(piece);
++    }
++  }
++  return holding;
++}
++
++// Checks a whole shape and repairs it when it is not valid, as section 3.5 does, recording which.
++ValidityType check_and_repair(TopoDS_Shape &shape, const Handle(BRepTools_History) &history,
++                              Polls &polls) {
++  polls.before("BRepCheck_Analyzer");
++  if (BRepCheck_Analyzer(shape).IsValid()) {
++    return ValidityType::AsBuilt;
++  }
++  return repair(shape, history, polls) ? ValidityType::AfterRepair : ValidityType::Invalid;
++}
++
++// The element kind of a face, an edge or a vertex.
++ElementKind cap_kind(const TopoDS_Shape &element) {
++  switch (element.ShapeType()) {
++    case TopAbs_FACE:
++      return ElementKind::Face;
++    case TopAbs_EDGE:
++      return ElementKind::Edge;
++    default:
++      return ElementKind::Vertex;
++  }
++}
++
++// The caps of `built` whose images are elements of `result`, with the index of their input in
++// `profile`, sorted.
++rust::Vec<CapData> cap_data(const Built &built, const Shape &profile, const Shape &result) {
++  std::vector<std::tuple<bool, std::uint8_t, std::uint32_t, std::uint32_t>> found;
++  for (const Cap &cap : built.caps) {
++    if (cap.element.IsNull()) {
++      continue;
++    }
++    const ElementKind kind = cap_kind(cap.input);
++    const int input = profile.map(kind).FindIndex(cap.input);
++    for (const TopoDS_Shape &image : images_of(cap.element, built.history)) {
++      const int index = result.map(kind).FindIndex(image);
++      if (index > 0 && input > 0) {
++        found.emplace_back(cap.end, static_cast<std::uint8_t>(kind),
++                           static_cast<std::uint32_t>(index),
++                           static_cast<std::uint32_t>(input));
++      }
++    }
++  }
++  std::sort(found.begin(), found.end());
++  found.erase(std::unique(found.begin(), found.end()), found.end());
++  rust::Vec<CapData> caps;
++  for (const auto &[end, kind, index, input] : found) {
++    const auto element_kind = static_cast<ElementKind>(kind);
++    caps.push_back(CapData{SubShapeData{element_kind, index}, SubShapeData{element_kind, input},
++                           end});
++  }
++  return caps;
++}
++
++// A role of a face: the face's index, its role and the role's index.
++using Role = std::tuple<std::uint32_t, FaceRoleType, std::uint32_t>;
++
++// Appends a role for every face of `result` among the images of `named`.
++void add_roles(std::vector<Role> &roles, const TopTools_ListOfShape &named,
++               const Handle(BRepTools_History) &history, const Shape &result, FaceRoleType role,
++               std::uint32_t index) {
++  for (const TopoDS_Shape &shape : named) {
++    for (const TopoDS_Shape &image : images_of(shape, history)) {
++      const int face = result.faces().FindIndex(image);
++      if (face > 0) {
++        roles.emplace_back(static_cast<std::uint32_t>(face), role, index);
++      }
++    }
++  }
++}
++
++// The roles of the faces of `result` (section 3.4.3 item 7), from the merged history, sorted and
++// once each, with an entry per role a face has: the images of the start faces and of the end
++// faces, the faces each edge of `profile` generated and, for a shape end, the images of each face
++// of `target`.
++rust::Vec<FaceRoleData> role_data(const Built &built, const Shape &profile,
++                                  const std::optional<Shape> &target, const Shape &result) {
++  std::vector<Role> roles;
++  add_roles(roles, built.start, built.history, result, FaceRoleType::StartCap, 0);
++  if (!built.shape_end) {
++    add_roles(roles, built.end, built.history, result, FaceRoleType::EndCap, 0);
++  }
++  for (int edge = 1; edge <= profile.edges().Extent(); ++edge) {
++    for (const TopoDS_Shape &shape : built.history->Generated(profile.edges()(edge))) {
++      const int face = shape.ShapeType() == TopAbs_FACE ? result.faces().FindIndex(shape) : 0;
++      if (face > 0) {
++        roles.emplace_back(static_cast<std::uint32_t>(face), FaceRoleType::Lateral,
++                           static_cast<std::uint32_t>(edge));
++      }
++    }
++  }
++  if (target) {
++    for (int face = 1; face <= target->faces().Extent(); ++face) {
++      TopTools_ListOfShape named;
++      named.Append(target->faces()(face));
++      add_roles(roles, named, built.history, result, FaceRoleType::Target,
++                static_cast<std::uint32_t>(face));
++    }
++  }
++  std::sort(roles.begin(), roles.end());
++  roles.erase(std::unique(roles.begin(), roles.end()), roles.end());
++  rust::Vec<FaceRoleData> data;
++  for (const auto &[face, role, index] : roles) {
++    data.push_back(FaceRoleData{face, role, index});
++  }
++  return data;
++}
++
++// The history inputs of every construction, in this order (the facade's `HistoryInput`): the
++// profile, the target, the end's cutting face and the start's cutting face, an empty compound
++// where there is none.
++std::vector<TopoDS_Shape> history_inputs(const Shape &profile, const std::optional<Shape> &target,
++                                         const TopoDS_Shape &cutting,
++                                         const TopoDS_Shape &start_cutting) {
++  TopoDS_Compound nothing;
++  BRep_Builder().MakeCompound(nothing);
++  return {profile.get(), target ? target->get() : TopoDS_Shape(nothing),
++          cutting.IsNull() ? TopoDS_Shape(nothing) : cutting,
++          start_cutting.IsNull() ? TopoDS_Shape(nothing) : start_cutting};
++}
++
++// Checks and repairs `built` and returns it with its history, roles, caps and polls.
++ExtrudeToData finish(Built &built, const Shape &profile, const std::optional<Shape> &target,
++                     const TopoDS_Shape &cutting, const TopoDS_Shape &start_cutting,
++                     const PollRecorder &recorder, Polls &polls) {
++  const ValidityType validity = check_and_repair(built.shape, built.history, polls);
++  polls.before("BRepTools_History");
++  const std::shared_ptr<Shape> result = make_shape(built.shape);
++  rust::Vec<InputHistoryData> history = history_data(
++      built.history, history_inputs(profile, target, cutting, start_cutting), *result);
++  rust::Vec<FaceRoleData> roles = role_data(built, profile, target, *result);
++  rust::Vec<CapData> caps = cap_data(built, profile, *result);
++  return ExtrudeToData{result,          std::move(history), std::move(roles),
++                       std::move(caps), validity,           recorder.data()};
++}
++
++// The face `index` of `shape`.
++TopoDS_Face face_at(const Shape &shape, std::uint32_t index) {
++  return TopoDS::Face(element_at(shape, ElementKind::Face, index));
++}
++
++// The area centroid of the faces of `shape`.
++gp_Pnt centroid_of(const TopoDS_Shape &shape) {
++  GProp_GProps properties;
++  BRepGProp::SurfaceProperties(shape, properties);
++  return properties.CentreOfMass();
++}
++
++// How far behind the moved profile, along `direction`, a prism that starts at a start face
++// starts: kThroughMargin behind the farthest corner of the start face's bounding box, or 0 with
++// no start face.
++double prism_back(const std::optional<TopoDS_Face> &start_face, const gp_Pnt &origin,
++                  const gp_Dir &direction) {
++  if (!start_face) {
++    return 0.0;
++  }
++  return std::max(0.0, farthest_along(box_of({*start_face}), origin, direction.Reversed())) +
++         kThroughMargin;
++}
++
++// The profile rotated to `angle` about `axis`, or the profile itself at 0, with the move merged
++// into `history`.
++TopoDS_Shape turned(const TopoDS_Shape &profile, const gp_Ax1 &axis, double angle,
++                    const Handle(BRepTools_History) &history, Polls &polls) {
++  if (angle == 0.0) {
++    return profile;
++  }
++  gp_Trsf turn;
++  turn.SetRotation(axis, angle);
++  return moved(profile, turn, history, polls);
++}
++
++// Whether the image `face` of the profile starts its solid: the solid's material lies ahead of
++// it in the sense of the revolution about `axis`, so its outward normal points against the
++// revolution. An internal face both starts and ends its solid.
++std::pair<bool, bool> starts_and_ends(const TopoDS_Face &face, const gp_Ax1 &axis) {
++  if (face.Orientation() == TopAbs_INTERNAL || face.Orientation() == TopAbs_EXTERNAL) {
++    return {true, true};
++  }
++  const std::vector<gp_Pnt> points = sample_points(face);
++  if (points.empty()) {
++    return {false, false};
++  }
++  const gp_Vec outward(profile_plane(face).Axis().Direction());
++  const gp_Vec ahead = gp_Vec(axis.Direction()).Crossed(gp_Vec(axis.Location(), points.back()));
++  const bool starts = outward.Dot(ahead) < 0.0;
++  return {starts, !starts};
++}
++
++}  // namespace
++
++ExtrudeToData extrude_to(const Shape &profile, const Shape &target, const Shape &start_body,
++                         const ExtrudeToSpecData &spec, const Interrupt &interrupt,
++                         PollData &failed_polls) {
++  const Handle(PollRecorder) recorder = new PollRecorder(interrupt);
++  const FailedPolls failed(*recorder, failed_polls);
++  Polls polls{Handle(Interruption)(recorder)};
++  // The builders run on copies, so they never write to the inputs (kernel spec section 3.1). A
++  // copy has its input's indices, so the history of a copy is the input's.
++  polls.before("BRepBuilderAPI_Copy");
++  const Shape profile_copy = copy_elements(profile);
++  std::optional<Shape> target_copy;
++  if (spec.end != ExtrudeEndType::Offset) {
++    polls.before("BRepBuilderAPI_Copy");
++    target_copy.emplace(copy_elements(target));
++  }
++  std::optional<TopoDS_Face> target_face;
++  if (spec.end == ExtrudeEndType::Face) {
++    target_face = face_at(*target_copy, spec.face);
++  }
++  std::optional<TopoDS_Face> start_face;
++  if (spec.start_face != 0) {
++    start_face = face_at(start_body, spec.start_face);
++  }
++  const gp_Dir direction = to_direction(spec.direction);
++  const gp_Pnt plane_origin = profile_plane(faces_of(profile_copy.get()).front()).Location();
++
++  // The moved profile: the profile translated by `start` along the direction.
++  const Handle(BRepTools_History) moves = new BRepTools_History;
++  TopoDS_Shape moved_profile = profile_copy.get();
++  const gp_Pnt origin = plane_origin.Translated(gp_Vec(direction) * spec.start);
++  if (spec.start != 0.0) {
++    gp_Trsf shift;
++    shift.SetTranslation(gp_Vec(direction) * spec.start);
++    moved_profile = moved(moved_profile, shift, moves, polls);
++  }
++  if (spec.end == ExtrudeEndType::Shape) {
++    require_outside(moved_profile, target_copy->get(), polls);
++  }
++
++  // The prism's length past the moved profile: to its end, or kThroughMargin past the farthest
++  // corner of the target's and the profile's bounding box (section 3.4.3 item 3). Its depth is
++  // how far the target reaches, which the closing check insets the profile by.
++  double length = spec.offset - spec.start;
++  double depth = length;
++  if (spec.end != ExtrudeEndType::Offset) {
++    const TopoDS_Shape reached = target_face ? TopoDS_Shape(*target_face) : target_copy->get();
++    length = std::max(0.0, farthest_along(box_of({moved_profile, reached}), origin, direction)) +
++             kThroughMargin;
++    depth = std::max(0.0, farthest_along(box_of({reached}), origin, direction));
++  }
++  if (spec.taper < 0.0 && spec.closing_check) {
++    require_open_taper(faces_of(moved_profile), depth * std::tan(-spec.taper), polls);
++  }
++  // A prism that starts at a start face starts behind it.
++  const double back = prism_back(start_face, origin, direction);
++  TopoDS_Shape swept = moved_profile;
++  if (back > 0.0) {
++    gp_Trsf shift;
++    shift.SetTranslation(gp_Vec(direction) * -back);
++    swept = moved(swept, shift, moves, polls);
++  }
++  Built built = make_prism(swept, gp_Vec(direction) * (back + length), moves, polls);
++  if (spec.taper != 0.0) {
++    draft(built, swept, direction, origin, spec.taper, polls);
++  }
++  TopoDS_Shape cutting;
++  TopoDS_Shape start_cutting;
++  if (spec.end == ExtrudeEndType::Offset) {
++    built.end = built.far;
++    built.far.Clear();
++    return finish(built, profile_copy, target_copy, cutting, start_cutting, *recorder, polls);
++  }
++
++  TopTools_ListOfShape tools;
++  if (target_face) {
++    polls.before("BRepBuilderAPI_MakeFace");
++    std::optional<gp_Lin> turned_from;
++    if (spec.frame == CuttingFrameType::Turned) {
++      turned_from = gp_Lin(centroid_of(moved_profile), direction);
++    }
++    cutting = cutting_face(*target_face, built.shape, turned_from, spec.cone_heights);
++    tools.Append(cutting);
++    built.end.Append(cutting);
++  } else {
++    tools.Append(target_copy->get());
++    add_faces(built.end, target_copy->get());
++    built.shape_end = true;
++  }
++  if (start_face) {
++    polls.before("BRepBuilderAPI_MakeFace");
++    start_cutting = cutting_face(*start_face, built.shape, std::nullopt, spec.cone_heights);
++    tools.Append(start_cutting);
++  }
++  const std::vector<TopoDS_Shape> pieces = split(built, tools, polls);
++  // The pieces on the profile's side: those that hold an image of the moved profile, or with a
++  // start face those past it, holding an image of its cutting face and none of the profile moved
++  // behind it.
++  const TopTools_MapOfShape behind = image_set(built.start, built.history);
++  if (start_face) {
++    built.start.Clear();
++    built.start.Append(start_cutting);
++  }
++  const TopTools_MapOfShape starts = image_set(built.start, built.history);
++  std::vector<TopoDS_Shape> kept;
++  for (const TopoDS_Shape &piece : pieces) {
++    if (holds_any(piece, starts) && (!start_face || !holds_any(piece, behind))) {
++      kept.push_back(piece);
++    }
++  }
++  if (kept.empty()) {
++    raise_not_done("BRepAlgoAPI_Splitter left no piece on the side of the profile");
++  }
++  require_reached(kept, built, target_face, polls);
++  if (start_face) {
++    // The start face's own reach, checked as item 5 checks the end's.
++    polls.before("BRepClass_FaceClassifier");
++    const auto [outside, total] = outside_samples(faces_in(kept, starts), *start_face);
++    if (outside == total) {
++      throw Partsmith_TargetNotReached(kNotReached);
++    }
++    if (outside > 0) {
++      throw Partsmith_TargetPartlyReached(kPartlyReached);
++    }
++  }
++  built.shape = single_or_compound(kept);
++  return finish(built, profile_copy, target_copy, cutting, start_cutting, *recorder, polls);
++}
++
++ExtrudeToData revolve_split(const Shape &profile, const Shape &target,
++                            const RevolveToSpecData &spec, const Interrupt &interrupt,
++                            PollData &failed_polls) {
++  const Handle(PollRecorder) recorder = new PollRecorder(interrupt);
++  const FailedPolls failed(*recorder, failed_polls);
++  Polls polls{Handle(Interruption)(recorder)};
++  polls.before("BRepBuilderAPI_Copy");
++  const Shape profile_copy = copy_elements(profile);
++  polls.before("BRepBuilderAPI_Copy");
++  const std::optional<Shape> target_copy(copy_elements(target));
++  const TopoDS_Face target_face = face_at(*target_copy, spec.face);
++  const gp_Ax1 axis(to_point(spec.origin), to_direction(spec.direction));
++
++  // The profile rotated to `start`, then revolved by a full turn.
++  const Handle(BRepTools_History) moves = new BRepTools_History;
++  const TopoDS_Shape start_profile = turned(profile_copy.get(), axis, spec.start, moves, polls);
++  // The revolution builds in its constructor, which takes no progress range.
++  polls.before("BRepPrimAPI_MakeRevol");
++  BRepPrimAPI_MakeRevol revolution(start_profile, axis, 2.0 * M_PI, Standard_True);
++  if (!revolution.IsDone()) {
++    raise_not_done("BRepPrimAPI_MakeRevol could not revolve the profile");
++  }
++  Built built;
++  built.shape = revolution.Shape();
++  merge_history(built.history, moves);
++  merge_history(built.history, history_of(start_profile, revolution));
++  for (const TopAbs_ShapeEnum type : {TopAbs_EDGE, TopAbs_VERTEX}) {
++    TopTools_IndexedMapOfShape elements;
++    TopExp::MapShapes(start_profile, type, elements);
++    for (int index = 1; index <= elements.Extent(); ++index) {
++      built.caps.push_back(Cap{revolution.FirstShape(elements(index)), elements(index), false});
++    }
++  }
++
++  // The split at the target's cutting face and at the profile itself: a full turn holds no face
++  // at the profile, so the piece that starts at the profile needs the profile as a tool too.
++  // Without `split_at_profile`, section 8.10's wording, the cutting face is the only tool.
++  polls.before("BRepBuilderAPI_MakeFace");
++  const TopoDS_Face cutting = cutting_face(target_face, built.shape, std::nullopt, false);
++  TopTools_ListOfShape tools;
++  tools.Append(cutting);
++  if (spec.split_at_profile) {
++    tools.Append(start_profile);
++  }
++  const std::vector<TopoDS_Shape> pieces = split(built, tools, polls);
++  built.end.Append(cutting);
++
++  std::vector<TopoDS_Shape> kept;
++  bool returns = false;
++  if (spec.split_at_profile) {
++    // The pieces that start at an image of the profile. One that also ends at one came back to
++    // the profile without meeting the target.
++    polls.before("BRepClass_FaceClassifier");
++    TopTools_ListOfShape profile_faces;
++    add_faces(profile_faces, start_profile);
++    const TopTools_MapOfShape profile_images = image_set(profile_faces, built.history);
++    for (const TopoDS_Shape &piece : pieces) {
++      bool starts = false;
++      bool ends = false;
++      TopTools_ListOfShape starting;
++      for (TopExp_Explorer explorer(piece, TopAbs_FACE); explorer.More(); explorer.Next()) {
++        const TopoDS_Face &face = TopoDS::Face(explorer.Current());
++        if (!profile_images.Contains(face)) {
++          continue;
++        }
++        const auto [face_starts, face_ends] = starts_and_ends(face, axis);
++        if (face_starts) {
++          starting.Append(face);
++        }
++        starts = starts || face_starts;
++        ends = ends || face_ends;
++      }
++      if (starts) {
++        kept.push_back(piece);
++        built.start.Append(starting);
++        returns = returns || ends;
++      }
++    }
++  } else {
++    // The profile lies inside the full turn, with no face of its own: the pieces that hold it.
++    kept = pieces_holding(pieces, start_profile, polls);
++  }
++  if (kept.empty()) {
++    raise_not_done("BRepAlgoAPI_Splitter left no piece at the profile");
++  }
++  const TopTools_ListOfShape ends = faces_in(kept, image_set(built.end, built.history));
++  if (ends.IsEmpty()) {
++    throw Partsmith_TargetNotReached(kNotReached);
++  }
++  const auto [outside, total] = outside_samples(ends, target_face);
++  if (outside == total) {
++    throw Partsmith_TargetNotReached(kNotReached);
++  }
++  if (returns || outside > 0) {
++    throw Partsmith_TargetPartlyReached(kPartlyReached);
++  }
++  built.shape = single_or_compound(kept);
++  return finish(built, profile_copy, target_copy, cutting, TopoDS_Shape(), *recorder, polls);
++}
++
++ExtrudeToData revolve_feature(const Shape &profile, const Shape &target,
++                              const RevolveToSpecData &spec, const Interrupt &interrupt,
++                              PollData &failed_polls) {
++  const Handle(PollRecorder) recorder = new PollRecorder(interrupt);
++  const FailedPolls failed(*recorder, failed_polls);
++  Polls polls{Handle(Interruption)(recorder)};
++  polls.before("BRepBuilderAPI_Copy");
++  const Shape profile_copy = copy_elements(profile);
++  polls.before("BRepBuilderAPI_Copy");
++  const std::optional<Shape> target_copy(copy_elements(target));
++  const TopoDS_Face target_face = face_at(*target_copy, spec.face);
++  const gp_Ax1 axis(to_point(spec.origin), to_direction(spec.direction));
++  const Handle(BRepTools_History) moves = new BRepTools_History;
++  const TopoDS_Shape start_profile = turned(profile_copy.get(), axis, spec.start, moves, polls);
++  // With the body as its basis, the builder keeps the feature alone (mode 2), as section 8.5 ran
++  // BRepFeat_MakePrism. The builder takes no progress range.
++  polls.before("BRepFeat_MakeRevol");
++  BRepFeat_MakeRevol feature;
++  feature.Init(target_copy->get(), faces_of(start_profile).front(), TopoDS_Face(), axis, 2,
++               Standard_False);
++  feature.Perform(target_face);
++  if (!feature.IsDone()) {
++    raise_not_done(std::string("BRepFeat_MakeRevol failed: ") +
++                   status_name(feature.CurrentStatusError()));
++  }
++  Built built;
++  built.shape = feature.Shape();
++  TopTools_ListOfShape arguments;
++  arguments.Append(start_profile);
++  arguments.Append(target_copy->get());
++  merge_history(built.history, moves);
++  merge_history(built.history, new BRepTools_History(arguments, feature));
++  built.start = feature.FirstShape();
++  built.end = feature.LastShape();
++  built.end.Append(target_face);
++  return finish(built, profile_copy, target_copy, TopoDS_Shape(), TopoDS_Shape(), *recorder,
++                polls);
++}
++
++double surface_distance(const Shape &shape, std::uint32_t face, const Shape &target,
++                        std::uint32_t target_face) {
++  const TopoDS_Face sampled = face_at(shape, face);
++  Handle(Geom_Surface) surface = BRep_Tool::Surface(face_at(target, target_face));
++  const Handle(Geom_RectangularTrimmedSurface) trimmed =
++      Handle(Geom_RectangularTrimmedSurface)::DownCast(surface);
++  if (!trimmed.IsNull()) {
++    surface = trimmed->BasisSurface();
++  }
++  double largest = 0.0;
++  for (const gp_Pnt &point : sample_points(sampled)) {
++    const GeomAPI_ProjectPointOnSurf projection(point, surface);
++    if (projection.NbPoints() == 0) {
++      raise_not_done("GeomAPI_ProjectPointOnSurf found no point of face " +
++                     std::to_string(target_face) + " near a point of face " +
++                     std::to_string(face));
++    }
++    largest = std::max(largest, projection.LowerDistance());
++  }
++  return largest;
++}
++
++ProfileData ellipse_profile(const Frame &plane, double center_x, double center_y, double major_x,
++                            double major_y, double minor_radius) {
++  const gp_Ax3 axes = to_ax3(plane);
++  const gp_Pnt center = ElSLib::PlaneValue(center_x, center_y, axes);
++  const gp_Vec major = gp_Vec(axes.XDirection()) * major_x + gp_Vec(axes.YDirection()) * major_y;
++  if (major.Magnitude() < minor_radius) {
++    raise_invalid_input("The spike's ellipse needs its major radius at least its minor radius.");
++  }
++  const gp_Elips ellipse(gp_Ax2(center, axes.Direction(), gp_Dir(major)), major.Magnitude(),
++                         minor_radius);
++  const TopoDS_Edge edge = BRepBuilderAPI_MakeEdge(new Geom_Ellipse(ellipse)).Edge();
++  const TopoDS_Wire wire = BRepBuilderAPI_MakeWire(edge).Wire();
++  const TopoDS_Face face = BRepBuilderAPI_MakeFace(gp_Pln(axes), wire, Standard_True).Face();
++  const std::shared_ptr<Shape> shape = make_shape(face);
++  rust::Vec<std::uint32_t> edges;
++  edges.push_back(static_cast<std::uint32_t>(shape->edges().FindIndex(edge)));
++  return ProfileData{shape, std::move(edges)};
++}
++
++ProfileData spline_region_profile(const Frame &plane, rust::Slice<const double> poles,
++                                  rust::Slice<const double> knots,
++                                  rust::Slice<const std::uint32_t> multiplicities,
++                                  std::uint32_t degree) {
++  const gp_Ax3 axes = to_ax3(plane);
++  const int pole_count = static_cast<int>(poles.size() / 2);
++  TColgp_Array1OfPnt points(1, pole_count);
++  for (int index = 0; index < pole_count; ++index) {
++    points(index + 1) = ElSLib::PlaneValue(poles[2 * index], poles[2 * index + 1], axes);
++  }
++  TColStd_Array1OfReal knot_values(1, static_cast<int>(knots.size()));
++  TColStd_Array1OfInteger knot_multiplicities(1, static_cast<int>(multiplicities.size()));
++  for (std::size_t index = 0; index < knots.size(); ++index) {
++    knot_values(static_cast<int>(index) + 1) = knots[index];
++    knot_multiplicities(static_cast<int>(index) + 1) = static_cast<int>(multiplicities[index]);
++  }
++  const Handle(Geom_BSplineCurve) curve = new Geom_BSplineCurve(
++      points, knot_values, knot_multiplicities, static_cast<int>(degree));
++  const TopoDS_Vertex first = BRepBuilderAPI_MakeVertex(points(1)).Vertex();
++  const TopoDS_Vertex last = BRepBuilderAPI_MakeVertex(points(pole_count)).Vertex();
++  const TopoDS_Edge spline = BRepBuilderAPI_MakeEdge(curve, first, last).Edge();
++  const TopoDS_Edge line = BRepBuilderAPI_MakeEdge(last, first).Edge();
++  const TopoDS_Wire wire = BRepBuilderAPI_MakeWire(spline, line).Wire();
++  // With `Inside`, the face is the finite region the wire bounds, whichever way the wire runs.
++  const TopoDS_Face face = BRepBuilderAPI_MakeFace(gp_Pln(axes), wire, Standard_True).Face();
++  if (!BRepCheck_Analyzer(face).IsValid()) {
++    raise_invalid_input("The spike's spline region is not a valid face.");
++  }
++  const std::shared_ptr<Shape> shape = make_shape(face);
++  rust::Vec<std::uint32_t> edges;
++  edges.push_back(static_cast<std::uint32_t>(shape->edges().FindIndex(spline)));
++  edges.push_back(static_cast<std::uint32_t>(shape->edges().FindIndex(line)));
++  return ProfileData{shape, std::move(edges)};
++}
++
++}  // namespace occt
++}  // namespace partsmith
+diff --git a/crates/partsmith-occt-sys/cpp/shim.h b/crates/partsmith-occt-sys/cpp/shim.h
+index d540d25..d4fc94e 100644
+--- a/crates/partsmith-occt-sys/cpp/shim.h
++++ b/crates/partsmith-occt-sys/cpp/shim.h
+@@ -64,6 +64,18 @@ DEFINE_STANDARD_EXCEPTION(Partsmith_ReadError, Standard_Failure)
+ // The call stopped because its interrupt was requested (kernel spec section 3.13).
+ DEFINE_STANDARD_HANDLE(Partsmith_Canceled, Standard_Failure)
+ DEFINE_STANDARD_EXCEPTION(Partsmith_Canceled, Standard_Failure)
++// The extrusion meets no point of the face or shape it ends on (kernel spec section 3.4.3 item 5).
++DEFINE_STANDARD_HANDLE(Partsmith_TargetNotReached, Standard_Failure)
++DEFINE_STANDARD_EXCEPTION(Partsmith_TargetNotReached, Standard_Failure)
++// Only part of the profile meets the face or shape the extrusion ends on (section 3.4.3 item 5).
++DEFINE_STANDARD_HANDLE(Partsmith_TargetPartlyReached, Standard_Failure)
++DEFINE_STANDARD_EXCEPTION(Partsmith_TargetPartlyReached, Standard_Failure)
++// The profile starts inside the shape the extrusion ends on (section 3.4.3 item 3).
++DEFINE_STANDARD_HANDLE(Partsmith_TargetStartsInside, Standard_Failure)
++DEFINE_STANDARD_EXCEPTION(Partsmith_TargetStartsInside, Standard_Failure)
++// An inward taper closes part of the profile before the end (the extents-follow-up spike).
++DEFINE_STANDARD_HANDLE(Partsmith_TaperCloses, Standard_Failure)
++DEFINE_STANDARD_EXCEPTION(Partsmith_TaperCloses, Standard_Failure)
+ 
+ namespace partsmith {
+ namespace occt {
+@@ -89,6 +101,10 @@ struct SplitData;
+ struct MeshData;
+ struct StepBodyData;
+ struct StepImportData;
++struct ExtrudeToSpecData;
++struct RevolveToSpecData;
++struct ExtrudeToData;
++struct PollData;
+ enum class ElementKind : std::uint8_t;
+ enum class ContinuityType : std::uint8_t;
+ enum class ShapeType : std::uint8_t;
+@@ -185,6 +201,25 @@ SplitData split(const Shape &shape, const Frame &plane, const Interrupt &interru
+ std::shared_ptr<Shape> section(const Shape &shape, const Frame &plane);
+ OpResultData compound(rust::Slice<const ShapeHandle> shapes);
+ 
++// prism_extents.cpp
++ExtrudeToData extrude_to(const Shape &profile, const Shape &target, const Shape &start_body,
++                         const ExtrudeToSpecData &spec, const Interrupt &interrupt,
++                         PollData &failed_polls);
++ExtrudeToData revolve_split(const Shape &profile, const Shape &target,
++                            const RevolveToSpecData &spec, const Interrupt &interrupt,
++                            PollData &failed_polls);
++ExtrudeToData revolve_feature(const Shape &profile, const Shape &target,
++                              const RevolveToSpecData &spec, const Interrupt &interrupt,
++                              PollData &failed_polls);
++double surface_distance(const Shape &shape, std::uint32_t face, const Shape &target,
++                        std::uint32_t target_face);
++ProfileData ellipse_profile(const Frame &plane, double center_x, double center_y, double major_x,
++                            double major_y, double minor_radius);
++ProfileData spline_region_profile(const Frame &plane, rust::Slice<const double> poles,
++                                  rust::Slice<const double> knots,
++                                  rust::Slice<const std::uint32_t> multiplicities,
++                                  std::uint32_t degree);
++
+ // interrupt.cpp
+ void wait_for_interrupt(const Interrupt &interrupt, double limit);
+ #ifdef __EMSCRIPTEN__
+diff --git a/crates/partsmith-occt-sys/cpp/validity.cpp b/crates/partsmith-occt-sys/cpp/validity.cpp
+index fd88ff3..e182bb0 100644
+--- a/crates/partsmith-occt-sys/cpp/validity.cpp
++++ b/crates/partsmith-occt-sys/cpp/validity.cpp
+@@ -445,12 +445,6 @@ bool changed_part_valid(const TopoDS_Shape &shape, const CheckInputs &inputs) {
+   }
+ }
+ 
+-namespace {
+-
+-// Repairs an invalid result with ShapeFix_Shape on a copy (the result may share sub-shapes with
+-// the operation's inputs). When the whole repaired result is valid, and still holds a solid if
+-// `shape` held one, replaces `shape` with it, merges the repair into `history` and returns true.
+-// Otherwise leaves both as they were and returns false. `polls` polls before each step.
+ bool repair(TopoDS_Shape &shape, const Handle(BRepTools_History) &history, Polls &polls) {
+   initialize();
+   polls.before("BRepBuilderAPI_Copy");
+@@ -474,6 +468,8 @@ bool repair(TopoDS_Shape &shape, const Handle(BRepTools_History) &history, Polls
+   return true;
+ }
+ 
++namespace {
++
+ // The message of a result that stays invalid after repair.
+ std::string stays_invalid(const char *algorithm) {
+   return std::string(algorithm) + " produced a shape that stays invalid after ShapeFix_Shape";
+diff --git a/crates/partsmith-occt-sys/src/error.rs b/crates/partsmith-occt-sys/src/error.rs
+index 0b35a61..5790fe2 100644
+--- a/crates/partsmith-occt-sys/src/error.rs
++++ b/crates/partsmith-occt-sys/src/error.rs
+@@ -101,6 +101,10 @@ pub enum Operation {
+     ReadBrep,
+     /// [`crate::wait_for_interrupt`].
+     WaitForInterrupt,
++    /// [`crate::extrude_to`].
++    ExtrudeTo,
++    /// [`crate::revolve_split`] and [`crate::revolve_feature`].
++    RevolveTo,
+ }
+ 
+ impl Operation {
+@@ -133,6 +137,8 @@ impl Operation {
+             Operation::WriteBrep => "write_brep",
+             Operation::ReadBrep => "read_brep",
+             Operation::WaitForInterrupt => "wait_for_interrupt",
++            Operation::ExtrudeTo => "extrude_to",
++            Operation::RevolveTo => "revolve_to",
+         }
+     }
+ 
+@@ -177,6 +183,8 @@ impl Operation {
+             Operation::WaitForInterrupt => {
+                 "The test wait could not run; report it with the details."
+             }
++            Operation::ExtrudeTo => "Another face to reach or a smaller taper may work.",
++            Operation::RevolveTo => "Another face to reach may work.",
+         }
+     }
+ 
+@@ -200,6 +208,8 @@ impl Operation {
+             Operation::Shell => Some("shell"),
+             Operation::Transform => Some("moved or copied body"),
+             Operation::Split => Some("split"),
++            Operation::ExtrudeTo => Some("extrusion"),
++            Operation::RevolveTo => Some("revolution"),
+             Operation::Section
+             | Operation::Compound
+             | Operation::Measure
+diff --git a/crates/partsmith-occt-sys/src/ffi.rs b/crates/partsmith-occt-sys/src/ffi.rs
+index 1cb2283..825914b 100644
+--- a/crates/partsmith-occt-sys/src/ffi.rs
++++ b/crates/partsmith-occt-sys/src/ffi.rs
+@@ -282,6 +282,115 @@ pub(crate) mod bridge {
+         warnings: Vec<String>,
+     }
+ 
++    /// Where an extrusion ends (kernel spec section 3.4.3).
++    #[derive(Debug, Clone, Copy)]
++    enum ExtrudeEndType {
++        Offset,
++        Face,
++        Shape,
++    }
++
++    /// The frame of a cutting cylinder or cone (kernel spec section 8.10): the target's, or
++    /// turned about its axis to put its seam opposite the profile.
++    #[derive(Debug, Clone, Copy)]
++    enum CuttingFrameType {
++        Target,
++        Turned,
++    }
++
++    /// An extrusion up to an offset, a face or a shape (kernel spec sections 3.4.3 and 8.10): its
++    /// unit direction, its start, where it ends, its end offset (for `Offset`), the target's face
++    /// (for `Face`), its taper in radians (positive outward), the start face of the start body (0
++    /// for none), the cutting cylinder's frame, whether a cutting cone's v range comes from the
++    /// corners' heights along its axis and whether an inward taper is checked for lateral faces
++    /// that meet.
++    #[derive(Debug, Clone, Copy)]
++    struct ExtrudeToSpecData {
++        direction: Vec3,
++        start: f64,
++        end: ExtrudeEndType,
++        offset: f64,
++        face: u32,
++        taper: f64,
++        start_face: u32,
++        frame: CuttingFrameType,
++        cone_heights: bool,
++        closing_check: bool,
++    }
++
++    /// A revolution up to a face of the target (kernel spec section 8.10): the axis's origin and
++    /// unit direction, the angle the profile turns to first, the target's face and whether the
++    /// split revolution also splits at the turned profile.
++    #[derive(Debug, Clone, Copy)]
++    struct RevolveToSpecData {
++        origin: Vec3,
++        direction: Vec3,
++        start: f64,
++        face: u32,
++        split_at_profile: bool,
++    }
++
++    /// The role of a face of an extrusion or a revolution up to a face.
++    #[derive(Debug, Clone, Copy)]
++    enum FaceRoleType {
++        StartCap,
++        EndCap,
++        Lateral,
++        Target,
++    }
++
++    /// One role of face `face`: the profile edge of a `Lateral` face, or the target's face of a
++    /// `Target` face, in `index`; 0 for the caps.
++    #[derive(Debug, Clone, Copy)]
++    struct FaceRoleData {
++        face: u32,
++        role: FaceRoleType,
++        index: u32,
++    }
++
++    /// How a shape passed the checks of `BRepCheck_Analyzer`.
++    #[derive(Debug, Clone, Copy)]
++    enum ValidityType {
++        AsBuilt,
++        AfterRepair,
++        Invalid,
++    }
++
++    /// The polls of one call: their number, the milliseconds from the start to the first, the
++    /// longest gap between two and how many polls came before it, the milliseconds from the
++    /// last to the end, and the whole call.
++    #[derive(Debug, Clone, Copy, Default)]
++    struct PollData {
++        count: u64,
++        first: f64,
++        longest: f64,
++        longest_after: u64,
++        last: f64,
++        total: f64,
++    }
++
++    /// A face, an edge or a vertex that a builder names as the start or the end of the
++    /// profile's face, edge or vertex `input`.
++    #[derive(Debug, Clone, Copy)]
++    struct CapData {
++        element: SubShapeData,
++        input: SubShapeData,
++        end: bool,
++    }
++
++    /// An extrusion or a revolution up to a face with what the spike measures of it: the history
++    /// of the profile, the target, the end's cutting face and the start's cutting face, the roles
++    /// of its faces, the faces, edges and vertices the builders name as the start or the end of a
++    /// profile element, its check and its polls.
++    struct ExtrudeToData {
++        shape: SharedPtr<Shape>,
++        inputs: Vec<InputHistoryData>,
++        roles: Vec<FaceRoleData>,
++        caps: Vec<CapData>,
++        validity: ValidityType,
++        polls: PollData,
++    }
++
+     extern "Rust" {
+         /// The interrupt of a polling call. The shim's progress indicator asks it whether it is
+         /// requested and keeps it only for the call that received it (kernel spec section 3.13
+@@ -418,6 +527,63 @@ pub(crate) mod bridge {
+         ) -> Result<UniquePtr<CxxString>>;
+         fn read_step(bytes: &[u8], interrupt: &Interrupt) -> Result<StepImportData>;
+ 
++        /// The spike's extrusion up to an offset, a face or a shape. A call that fails writes the
++        /// polls it recorded to `failed_polls`.
++        fn extrude_to(
++            profile: &Shape,
++            target: &Shape,
++            start_body: &Shape,
++            spec: &ExtrudeToSpecData,
++            interrupt: &Interrupt,
++            failed_polls: &mut PollData,
++        ) -> Result<ExtrudeToData>;
++        /// The spike's revolution up to a face by construction (a), with `failed_polls` as
++        /// `extrude_to` has it.
++        fn revolve_split(
++            profile: &Shape,
++            target: &Shape,
++            spec: &RevolveToSpecData,
++            interrupt: &Interrupt,
++            failed_polls: &mut PollData,
++        ) -> Result<ExtrudeToData>;
++        /// The spike's revolution up to a face by construction (b), with `failed_polls` as
++        /// `extrude_to` has it.
++        fn revolve_feature(
++            profile: &Shape,
++            target: &Shape,
++            spec: &RevolveToSpecData,
++            interrupt: &Interrupt,
++            failed_polls: &mut PollData,
++        ) -> Result<ExtrudeToData>;
++        /// The largest distance from points of face `face` of `shape` to the surface of face
++        /// `target_face` of `target`, beyond the face's bounds.
++        fn surface_distance(
++            shape: &Shape,
++            face: u32,
++            target: &Shape,
++            target_face: u32,
++        ) -> Result<f64>;
++        /// The face of the full ellipse with this center and major axis (in the plane's
++        /// coordinates) and minor radius, for the spike's profiles of test 191.
++        fn ellipse_profile(
++            plane: &Frame,
++            center_x: f64,
++            center_y: f64,
++            major_x: f64,
++            major_y: f64,
++            minor_radius: f64,
++        ) -> Result<ProfileData>;
++        /// The face bounded by the polynomial B-spline of these poles (x and y in turn, in the
++        /// plane's coordinates), knots, multiplicities and degree and the line from its last pole
++        /// to its first, for the spike's profiles of test 196.
++        fn spline_region_profile(
++            plane: &Frame,
++            poles: &[f64],
++            knots: &[f64],
++            multiplicities: &[u32],
++            degree: u32,
++        ) -> Result<ProfileData>;
++
+         /// Polls `interrupt` about once per millisecond until it is requested or `limit`
+         /// milliseconds have passed (kernel spec section 3.13 item 8).
+         fn wait_for_interrupt(interrupt: &Interrupt, limit: f64) -> Result<()>;
+diff --git a/crates/partsmith-occt-sys/src/history.rs b/crates/partsmith-occt-sys/src/history.rs
+index 7adcf17..58e54a7 100644
+--- a/crates/partsmith-occt-sys/src/history.rs
++++ b/crates/partsmith-occt-sys/src/history.rs
+@@ -154,7 +154,7 @@ fn fates_from_ffi(
+ }
+ 
+ /// Converts the shim's history of every input.
+-fn history_from_ffi(
++pub(crate) fn history_from_ffi(
+     operation: Operation,
+     inputs: Vec<sys::InputHistoryData>,
+ ) -> Result<History, KernelError> {
+diff --git a/crates/partsmith-occt-sys/src/lib.rs b/crates/partsmith-occt-sys/src/lib.rs
+index 9435ed2..55a5d7c 100644
+--- a/crates/partsmith-occt-sys/src/lib.rs
++++ b/crates/partsmith-occt-sys/src/lib.rs
+@@ -14,6 +14,7 @@ mod ffi;
+ mod history;
+ mod interrupt;
+ mod primitives;
++mod prism_extents;
+ mod profiles;
+ mod shape;
+ mod step_check;
+@@ -37,6 +38,11 @@ pub use interrupt::{Interrupt, wait_for_interrupt};
+ pub use primitives::{
+     Primitive, PrimitiveFace, make_box, make_cone, make_cylinder, make_sphere, make_torus,
+ };
++pub use prism_extents::{
++    CapName, ConeRange, CuttingFrame, ExtentFailure, ExtentResult, ExtrudeEnd, ExtrudeTo, FaceRole,
++    HistoryInput, PollRecord, RevolveTo, RoleName, StartFace, Validity, ellipse_profile,
++    extrude_to, revolve_feature, revolve_split, spline_region_profile, surface_distance,
++};
+ pub use profiles::{
+     PlanarCurve, PlanarLoop, PlanarProfile, PlanarRegion, TaggedCurve, make_profile,
+ };
+diff --git a/crates/partsmith-occt-sys/src/prism_extents.rs b/crates/partsmith-occt-sys/src/prism_extents.rs
+new file mode 100644
+index 0000000..007fdd0
+--- /dev/null
++++ b/crates/partsmith-occt-sys/src/prism_extents.rs
+@@ -0,0 +1,762 @@
++//! Extrusions up to an offset, a face or a shape and revolutions up to a face, for the kernel
++//! spikes of sections 8.5 and 8.10. `extrude_to` builds section 3.4.3's construction (the split
++//! prism, and `BRepOffsetAPI_DraftAngle` for a taper) with what section 8.10 widens: cone
++//! targets, profiles of several regions, a start face, tapers up to a cylinder or a shape, the
++//! cutting cylinder's turned frame and a check of the inward taper whose lateral faces meet.
++//! `revolve_split` and `revolve_feature` are section 8.10's revolve constructions (a) and (b). A
++//! result reports OCCT's history, the roles of its faces, the check of the whole shape and the
++//! call's polls, and a failure the polls until it failed. `ellipse_profile` and
++//! `spline_region_profile` build the profiles of tests 191 and 196, which `make_profile` does not
++//! build yet.
++
++// `ExtentFailure` carries the polls of a failed call with its error, for the spike's record, so it
++// is larger than clippy's threshold. A failure ends the call, so its size costs nothing on a hot
++// path.
++#![expect(
++    clippy::result_large_err,
++    reason = "ExtentFailure keeps a failed call's polls for the spike's record; errors end a call"
++)]
++
++use std::f64::consts::FRAC_PI_2;
++use std::time::Duration;
++
++use thiserror::Error;
++
++use crate::ANGULAR_TOLERANCE;
++use crate::LINEAR_TOLERANCE;
++use crate::error::{KernelError, Operation, call};
++use crate::ffi::bridge as sys;
++use crate::history::{History, history_from_ffi};
++use crate::interrupt::Interrupt;
++use crate::profiles::{PlanarProfile, edge_tags};
++use crate::shape::{Shape, SubShape, SubShapeKind};
++use crate::values::{Axis, Plane, Point2, Vector, check_finite};
++
++/// Where an extrusion ends (section 3.4.3).
++#[derive(Debug, Clone)]
++pub enum ExtrudeEnd {
++    /// At this offset along the direction, in millimeters.
++    Offset(f64),
++    /// On the surface of face `face` of `shape`.
++    Face {
++        /// The shape that holds the face.
++        shape: Shape,
++        /// The face, a 1-based index of `shape`'s faces.
++        face: u32,
++    },
++    /// On the first faces of the shape it meets.
++    Shape(Shape),
++}
++
++/// A face an extrusion starts on instead of the profile's plane (section 8.10).
++#[derive(Debug, Clone)]
++pub struct StartFace {
++    /// The shape that holds the face.
++    pub shape: Shape,
++    /// The face, a 1-based index of `shape`'s faces.
++    pub face: u32,
++}
++
++/// The frame of the cutting cylinder or cone of a face end (section 8.10's seams across the end).
++#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
++pub enum CuttingFrame {
++    /// The target's frame, as section 3.4.3 item 7 builds it.
++    Target,
++    /// The target's frame turned about its axis so that its seam lies opposite the point where
++    /// the line through the moved profile's centroid along the direction first meets the surface.
++    Turned,
++}
++
++/// The v range of a cutting cone: the full turn over it, widened by 1 mm (section 8.10).
++#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
++pub enum ConeRange {
++    /// The v parameters of the corners of the prism's bounding box, as `ElSLib` projects them on
++    /// the cone: the cylinder's construction as section 8.10 writes it.
++    Projected,
++    /// The v of the cone's point at each corner's height along its axis, an attempt that is not
++    /// section 8.10's construction.
++    Heights,
++}
++
++/// An extrusion as section 3.4.3's `extrude_to` takes it, with section 8.10's options.
++#[derive(Debug, Clone)]
++pub struct ExtrudeTo {
++    /// The direction, out of the profile's plane.
++    pub direction: Vector,
++    /// Where the moved profile lies along the direction.
++    pub start: f64,
++    /// Where it ends.
++    pub end: ExtrudeEnd,
++    /// The angle of the lateral faces in radians, positive outward; 0 for no taper.
++    pub taper: f64,
++    /// The face it starts on, for an end on a face or a shape.
++    pub start_face: Option<StartFace>,
++    /// The frame of a cutting cylinder or cone.
++    pub frame: CuttingFrame,
++    /// The v range of a cutting cone.
++    pub cone_range: ConeRange,
++    /// Whether an inward taper is refused when the profile's inset at the target's depth closes.
++    pub closing_check: bool,
++}
++
++/// A revolution up to a face (section 8.10).
++#[derive(Debug, Clone)]
++pub struct RevolveTo {
++    /// The axis, in the profile's plane.
++    pub axis: Axis,
++    /// The angle the profile turns to before it revolves.
++    pub start: f64,
++    /// The shape that holds the face it ends on.
++    pub target: Shape,
++    /// The face, a 1-based index of `target`'s faces.
++    pub face: u32,
++    /// Whether `revolve_split` also splits at the turned profile, as construction (a) does. Without
++    /// it, section 8.10's wording, the split is at the target's cutting face alone, and the pieces
++    /// that hold the profile are kept.
++    pub split_at_profile: bool,
++}
++
++/// How a shape passed the checks of `BRepCheck_Analyzer` (section 8.1 item 4).
++#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
++pub enum Validity {
++    /// Valid as built.
++    AsBuilt,
++    /// Valid after `ShapeFix_Shape`.
++    AfterRepair,
++    /// Invalid after `ShapeFix_Shape`.
++    Invalid,
++}
++
++/// The polls of one call with an interrupt that is never requested (section 8.1 item 4).
++#[derive(Debug, Clone, Copy, PartialEq)]
++pub struct PollRecord {
++    /// The number of `UserBreak` calls.
++    pub count: u64,
++    /// From the call's start to its first poll.
++    pub first: Duration,
++    /// The longest gap between two polls.
++    pub longest: Duration,
++    /// How many polls came before the longest gap: it ends at poll `longest_after + 1`.
++    pub longest_after: u64,
++    /// From the last poll to the call's end.
++    pub last: Duration,
++    /// The whole call in the shim.
++    pub total: Duration,
++}
++
++/// A face, an edge or a vertex that a builder names as the start or the end of a profile face,
++/// edge or vertex: `BRepPrimAPI_MakePrism`'s `FirstShape` and `LastShape`, or
++/// `BRepPrimAPI_MakeRevol`'s `FirstShape`.
++#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
++pub struct CapName {
++    /// The result's face, edge or vertex.
++    pub element: SubShape,
++    /// The profile's face, edge or vertex.
++    pub input: SubShape,
++    /// Whether it is the end of the input rather than its start.
++    pub end: bool,
++}
++
++/// The role of a face of an extrusion or a revolution up to a face (section 3.4.3 item 7).
++#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
++pub enum FaceRole {
++    /// An image of the moved profile, or of the start face's cutting face.
++    StartCap,
++    /// An image of the far cap for an offset end, or of the cutting face for a face end.
++    EndCap,
++    /// An image of a face that profile edge `edge` generated.
++    Lateral {
++        /// The profile's edge, a 1-based index of its shape's edges.
++        edge: u32,
++    },
++    /// An image of face `face` of the target shape, for a shape end.
++    Target {
++        /// The target's face, a 1-based index of its shape's faces.
++        face: u32,
++    },
++}
++
++/// One role of a face of the result. A face can have several, or none.
++#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
++pub struct RoleName {
++    /// The result's face.
++    pub face: u32,
++    /// The role.
++    pub role: FaceRole,
++}
++
++/// The inputs of a result's history, in their order there.
++#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
++pub enum HistoryInput {
++    /// The profile.
++    Profile,
++    /// The target shape (empty for an offset end).
++    Target,
++    /// The cutting face of a face end (empty otherwise).
++    Cutting,
++    /// The cutting face of a start face (empty otherwise).
++    StartCutting,
++}
++
++impl HistoryInput {
++    /// The input's index in `History::inputs`.
++    pub fn index(self) -> usize {
++        match self {
++            HistoryInput::Profile => 0,
++            HistoryInput::Target => 1,
++            HistoryInput::Cutting => 2,
++            HistoryInput::StartCutting => 3,
++        }
++    }
++}
++
++/// An extrusion or a revolution up to a face with what the spikes measure of it.
++#[derive(Debug, Clone)]
++pub struct ExtentResult {
++    /// The solid, or the compound of solids, repaired when it was not valid as built.
++    pub shape: Shape,
++    /// OCCT's history of the inputs of `HistoryInput`, in that order.
++    pub history: History,
++    /// The roles of the faces, from the merged history.
++    pub roles: Vec<RoleName>,
++    /// The faces, edges and vertices the builders name as the start or the end of a profile
++    /// element.
++    pub caps: Vec<CapName>,
++    /// The check of the whole result.
++    pub validity: Validity,
++    /// The polls of the call.
++    pub polls: PollRecord,
++}
++
++/// A failed extrusion or revolution up to a face, with the polls until it failed: section 8.1
++/// item 4 asks for the polls of every input, and the bridge passes on only the exception's
++/// message. `Display` writes the error.
++#[derive(Debug, Clone, PartialEq, Error)]
++#[error("{error}")]
++pub struct ExtentFailure {
++    /// Why the call failed.
++    pub error: KernelError,
++    /// The polls until the failure, or `None` when the facade refused the arguments before the
++    /// shim ran.
++    pub polls: Option<PollRecord>,
++}
++
++impl From<KernelError> for ExtentFailure {
++    fn from(error: KernelError) -> ExtentFailure {
++        ExtentFailure { error, polls: None }
++    }
++}
++
++const ZERO_DIRECTION_MESSAGE: &str = "The extrude direction needs to be nonzero.";
++const DIRECTION_IN_PLANE_MESSAGE: &str =
++    "The extrude direction lies in the sketch plane, so the profile cannot be extruded.";
++const ALONG_NORMAL_MESSAGE: &str =
++    "An extrude up to a face or a shape runs along the normal of its sketch plane.";
++const TAPER_DIRECTION_MESSAGE: &str =
++    "A tapered extrude runs along the normal of its sketch plane.";
++const LENGTH_MESSAGE: &str = "The extrude length must be greater than 0 mm.";
++const TAPER_MESSAGE: &str = "The extrude taper must be less than 90 degrees either way.";
++const NO_SOLID_MESSAGE: &str = "An extrude up to a shape needs a shape with a solid.";
++const START_FACE_MESSAGE: &str = "An extrude from a face ends on a face or a shape.";
++const AXIS_OUT_OF_PLANE_MESSAGE: &str = "The revolve axis must lie in the sketch plane.";
++
++/// The milliseconds the shim reports, as a duration.
++fn duration(milliseconds: f64) -> Duration {
++    Duration::from_secs_f64(milliseconds.max(0.0) / 1000.0)
++}
++
++impl PollRecord {
++    fn from_ffi(data: sys::PollData) -> PollRecord {
++        PollRecord {
++            count: data.count,
++            first: duration(data.first),
++            longest: duration(data.longest),
++            longest_after: data.longest_after,
++            last: duration(data.last),
++            total: duration(data.total),
++        }
++    }
++}
++
++impl CapName {
++    fn from_ffi(operation: Operation, data: sys::CapData) -> Result<CapName, KernelError> {
++        let sub_shape = |data: sys::SubShapeData| {
++            Ok(SubShape {
++                kind: SubShapeKind::from_ffi(operation, data.kind)?,
++                index: data.index,
++            })
++        };
++        Ok(CapName {
++            element: sub_shape(data.element)?,
++            input: sub_shape(data.input)?,
++            end: data.end,
++        })
++    }
++}
++
++impl RoleName {
++    fn from_ffi(operation: Operation, data: sys::FaceRoleData) -> Result<RoleName, KernelError> {
++        let role = match data.role {
++            sys::FaceRoleType::StartCap => FaceRole::StartCap,
++            sys::FaceRoleType::EndCap => FaceRole::EndCap,
++            sys::FaceRoleType::Lateral => FaceRole::Lateral { edge: data.index },
++            sys::FaceRoleType::Target => FaceRole::Target { face: data.index },
++            _ => return Err(KernelError::internal(operation, "unknown face role")),
++        };
++        Ok(RoleName {
++            face: data.face,
++            role,
++        })
++    }
++}
++
++impl Validity {
++    fn from_ffi(operation: Operation, data: sys::ValidityType) -> Result<Validity, KernelError> {
++        match data {
++            sys::ValidityType::AsBuilt => Ok(Validity::AsBuilt),
++            sys::ValidityType::AfterRepair => Ok(Validity::AfterRepair),
++            sys::ValidityType::Invalid => Ok(Validity::Invalid),
++            _ => Err(KernelError::internal(operation, "unknown validity")),
++        }
++    }
++}
++
++/// Whether two unit vectors are parallel, either way (section 3.4.3 item 1).
++fn parallel(first: Vector, second: Vector) -> bool {
++    first.cross(second).length() <= ANGULAR_TOLERANCE
++}
++
++impl ExtrudeTo {
++    /// Checks the extrusion against the profile's plane normal (section 3.4.3 item 1, with what
++    /// section 8.10 widens) and returns its bridge form with its target and start shapes, or
++    /// empty shapes.
++    fn to_ffi(
++        &self,
++        operation: Operation,
++        normal: Vector,
++    ) -> Result<(sys::ExtrudeToSpecData, Shape, Shape), KernelError> {
++        let direction = self.direction;
++        check_finite(
++            operation,
++            &[
++                direction.x,
++                direction.y,
++                direction.z,
++                self.start,
++                self.taper,
++            ],
++        )?;
++        let unit = direction
++            .normalized()
++            .ok_or_else(|| KernelError::invalid_input(operation, ZERO_DIRECTION_MESSAGE))?;
++        if unit.dot(normal).abs() <= ANGULAR_TOLERANCE {
++            return Err(KernelError::invalid_input(
++                operation,
++                DIRECTION_IN_PLANE_MESSAGE,
++            ));
++        }
++        let mut data = sys::ExtrudeToSpecData {
++            direction: unit.to_ffi(),
++            start: self.start,
++            end: sys::ExtrudeEndType::Offset,
++            offset: 0.0,
++            face: 0,
++            taper: self.taper,
++            start_face: 0,
++            frame: match self.frame {
++                CuttingFrame::Target => sys::CuttingFrameType::Target,
++                CuttingFrame::Turned => sys::CuttingFrameType::Turned,
++            },
++            cone_heights: self.cone_range == ConeRange::Heights,
++            closing_check: self.closing_check,
++        };
++        let target = match &self.end {
++            ExtrudeEnd::Offset(offset) => {
++                check_finite(operation, &[*offset])?;
++                if *offset - self.start < LINEAR_TOLERANCE {
++                    return Err(KernelError::invalid_input(operation, LENGTH_MESSAGE));
++                }
++                data.offset = *offset;
++                Shape::empty()
++            }
++            ExtrudeEnd::Face { shape, face } => {
++                shape.check_index(operation, SubShapeKind::Face, *face)?;
++                data.end = sys::ExtrudeEndType::Face;
++                data.face = *face;
++                shape.clone()
++            }
++            ExtrudeEnd::Shape(shape) => {
++                if shape.count(SubShapeKind::Solid) == 0 {
++                    return Err(KernelError::invalid_input(operation, NO_SOLID_MESSAGE));
++                }
++                data.end = sys::ExtrudeEndType::Shape;
++                shape.clone()
++            }
++        };
++        let reaches = !matches!(self.end, ExtrudeEnd::Offset(_));
++        if reaches && !parallel(unit, normal) {
++            return Err(KernelError::invalid_input(operation, ALONG_NORMAL_MESSAGE));
++        }
++        if self.taper.abs() >= FRAC_PI_2 {
++            return Err(KernelError::invalid_input(operation, TAPER_MESSAGE));
++        }
++        if self.taper != 0.0 && !parallel(unit, normal) {
++            return Err(KernelError::invalid_input(
++                operation,
++                TAPER_DIRECTION_MESSAGE,
++            ));
++        }
++        let start = match &self.start_face {
++            None => Shape::empty(),
++            Some(_) if !reaches => {
++                return Err(KernelError::invalid_input(operation, START_FACE_MESSAGE));
++            }
++            Some(start_face) => {
++                start_face
++                    .shape
++                    .check_index(operation, SubShapeKind::Face, start_face.face)?;
++                data.start_face = start_face.face;
++                start_face.shape.clone()
++            }
++        };
++        Ok((data, target, start))
++    }
++}
++
++/// Runs a call of the shim that records its polls, keeping them when it fails.
++fn call_recording_polls(
++    operation: Operation,
++    shim: impl FnOnce(&mut sys::PollData) -> Result<sys::ExtrudeToData, cxx::Exception>,
++) -> Result<sys::ExtrudeToData, ExtentFailure> {
++    let mut failed_polls = sys::PollData::default();
++    call(operation, || shim(&mut failed_polls)).map_err(|error| ExtentFailure {
++        error,
++        polls: Some(PollRecord::from_ffi(failed_polls)),
++    })
++}
++
++/// Converts the shim's result.
++fn result_from_ffi(
++    operation: Operation,
++    result: sys::ExtrudeToData,
++) -> Result<ExtentResult, KernelError> {
++    Ok(ExtentResult {
++        shape: Shape::from_ffi(operation, result.shape)?,
++        history: history_from_ffi(operation, result.inputs)?,
++        roles: result
++            .roles
++            .into_iter()
++            .map(|role| RoleName::from_ffi(operation, role))
++            .collect::<Result<_, _>>()?,
++        caps: result
++            .caps
++            .into_iter()
++            .map(|cap| CapName::from_ffi(operation, cap))
++            .collect::<Result<_, _>>()?,
++        validity: Validity::from_ffi(operation, result.validity)?,
++        polls: PollRecord::from_ffi(result.polls),
++    })
++}
++
++/// Extrudes `profile` (one region or several) as `spec` asks with section 3.4.3's construction
++/// and section 8.10's options. A target the extrusion meets only in part, or never, fails with
++/// the exception `Partsmith_TargetPartlyReached` or `Partsmith_TargetNotReached`, a profile that
++/// starts inside a target shape with `Partsmith_TargetStartsInside`, and an inward taper whose
++/// inset closes, with the closing check on, with `Partsmith_TaperCloses`.
++pub fn extrude_to(
++    profile: &PlanarProfile,
++    spec: &ExtrudeTo,
++    interrupt: &Interrupt,
++) -> Result<ExtentResult, ExtentFailure> {
++    let operation = Operation::ExtrudeTo;
++    let frame = profile.plane.frame(operation)?;
++    let (data, target, start) = spec.to_ffi(operation, frame.normal)?;
++    let result = call_recording_polls(operation, |failed_polls| {
++        sys::extrude_to(
++            profile.shape.inner(),
++            target.inner(),
++            start.inner(),
++            &data,
++            interrupt,
++            failed_polls,
++        )
++    })?;
++    Ok(result_from_ffi(operation, result)?)
++}
++
++impl RevolveTo {
++    /// Checks the revolution against the profile's plane (section 3.4.4's axis checks) and
++    /// returns its bridge form.
++    fn to_ffi(
++        &self,
++        operation: Operation,
++        plane: &PlanarProfile,
++    ) -> Result<sys::RevolveToSpecData, KernelError> {
++        check_finite(operation, &self.axis.values())?;
++        check_finite(operation, &[self.start])?;
++        let frame = plane.plane.frame(operation)?;
++        let direction = self.axis.unit_direction(operation)?;
++        let offset = self.axis.origin.minus(frame.origin).dot(frame.normal);
++        if offset.abs() > LINEAR_TOLERANCE || direction.dot(frame.normal).abs() > ANGULAR_TOLERANCE
++        {
++            return Err(KernelError::invalid_input(
++                operation,
++                AXIS_OUT_OF_PLANE_MESSAGE,
++            ));
++        }
++        self.target
++            .check_index(operation, SubShapeKind::Face, self.face)?;
++        Ok(sys::RevolveToSpecData {
++            origin: self.axis.origin.to_ffi(),
++            direction: direction.to_ffi(),
++            start: self.start,
++            face: self.face,
++            split_at_profile: self.split_at_profile,
++        })
++    }
++}
++
++/// Revolves `profile` up to a face by section 8.10's construction (a): the profile revolved by a
++/// full turn from `start`, split at the target's cutting face and at the profile, keeping the
++/// pieces that start at the profile in the revolution's sense. Without `split_at_profile`, the
++/// split is at the cutting face alone and keeps the pieces that hold the profile. A revolution
++/// that meets the face only in part, or never, fails as `extrude_to` does.
++pub fn revolve_split(
++    profile: &PlanarProfile,
++    spec: &RevolveTo,
++    interrupt: &Interrupt,
++) -> Result<ExtentResult, ExtentFailure> {
++    let operation = Operation::RevolveTo;
++    let data = spec.to_ffi(operation, profile)?;
++    let result = call_recording_polls(operation, |failed_polls| {
++        sys::revolve_split(
++            profile.shape.inner(),
++            spec.target.inner(),
++            &data,
++            interrupt,
++            failed_polls,
++        )
++    })?;
++    Ok(result_from_ffi(operation, result)?)
++}
++
++/// Revolves `profile` up to a face by section 8.10's construction (b): `BRepFeat_MakeRevol` with
++/// `Perform(Until)`, the target as its basis, keeping the feature alone.
++pub fn revolve_feature(
++    profile: &PlanarProfile,
++    spec: &RevolveTo,
++    interrupt: &Interrupt,
++) -> Result<ExtentResult, ExtentFailure> {
++    let operation = Operation::RevolveTo;
++    let data = spec.to_ffi(operation, profile)?;
++    let result = call_recording_polls(operation, |failed_polls| {
++        sys::revolve_feature(
++            profile.shape.inner(),
++            spec.target.inner(),
++            &data,
++            interrupt,
++            failed_polls,
++        )
++    })?;
++    Ok(result_from_ffi(operation, result)?)
++}
++
++/// The largest distance from points of face `face` of `shape` (its vertices, points along its
++/// edges and a grid of points inside it) to the surface of face `target_face` of `target`, which
++/// reaches beyond that face's bounds: how far the face lies from the surface.
++pub fn surface_distance(
++    shape: &Shape,
++    face: u32,
++    target: &Shape,
++    target_face: u32,
++) -> Result<f64, KernelError> {
++    let operation = Operation::Query;
++    shape.check_index(operation, SubShapeKind::Face, face)?;
++    target.check_index(operation, SubShapeKind::Face, target_face)?;
++    call(operation, || {
++        sys::surface_distance(shape.inner(), face, target.inner(), target_face)
++    })
++}
++
++/// The face of the full ellipse with `center`, major axis `major` (its direction and radius) and
++/// `minor_radius` on `plane`, its edge tagged `tag`: the profile of test 191, which `make_profile`
++/// does not build yet (section 3.4.2 item 7).
++pub fn ellipse_profile(
++    plane: &Plane,
++    center: Point2,
++    major: Point2,
++    minor_radius: f64,
++    tag: u32,
++) -> Result<PlanarProfile, KernelError> {
++    let operation = Operation::MakeProfile;
++    check_finite(
++        operation,
++        &[center.x, center.y, major.x, major.y, minor_radius],
++    )?;
++    let frame = plane.frame(operation)?;
++    let profile = call(operation, || {
++        sys::ellipse_profile(
++            &frame.to_ffi(),
++            center.x,
++            center.y,
++            major.x,
++            major.y,
++            minor_radius,
++        )
++    })?;
++    let shape = Shape::from_ffi(operation, profile.shape)?;
++    let edge_tags = edge_tags(operation, &shape, &[tag], &profile.curve_edges)?;
++    Ok(PlanarProfile {
++        shape,
++        plane: *plane,
++        edge_tags,
++        regions: Vec::new(),
++    })
++}
++
++/// The face bounded by the polynomial B-spline of `poles`, `knots`, `multiplicities` and
++/// `degree` on `plane`, tagged `spline_tag`, and the line from its last pole to its first, tagged
++/// `line_tag`: the profile of test 196, which `make_profile` does not build yet (section 3.4.2
++/// item 7).
++pub fn spline_region_profile(
++    plane: &Plane,
++    poles: &[Point2],
++    knots: &[f64],
++    multiplicities: &[u32],
++    degree: u32,
++    spline_tag: u32,
++    line_tag: u32,
++) -> Result<PlanarProfile, KernelError> {
++    let operation = Operation::MakeProfile;
++    let coordinates: Vec<f64> = poles.iter().flat_map(|pole| [pole.x, pole.y]).collect();
++    check_finite(operation, &coordinates)?;
++    check_finite(operation, knots)?;
++    let frame = plane.frame(operation)?;
++    let profile = call(operation, || {
++        sys::spline_region_profile(&frame.to_ffi(), &coordinates, knots, multiplicities, degree)
++    })?;
++    let shape = Shape::from_ffi(operation, profile.shape)?;
++    let edge_tags = edge_tags(
++        operation,
++        &shape,
++        &[spline_tag, line_tag],
++        &profile.curve_edges,
++    )?;
++    Ok(PlanarProfile {
++        shape,
++        plane: *plane,
++        edge_tags,
++        regions: Vec::new(),
++    })
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use crate::test_support::square_region;
++    use crate::{Point, make_box, make_profile};
++
++    fn square() -> PlanarProfile {
++        make_profile(&Plane::XY, &[square_region(0.0)]).expect("the square builds")
++    }
++
++    fn spec(end: ExtrudeEnd, taper: f64) -> ExtrudeTo {
++        ExtrudeTo {
++            direction: Vector::new(0.0, 0.0, 1.0),
++            start: 0.0,
++            end,
++            taper,
++            start_face: None,
++            frame: CuttingFrame::Target,
++            cone_range: ConeRange::Projected,
++            closing_check: true,
++        }
++    }
++
++    fn message(spec: &ExtrudeTo) -> String {
++        extrude_to(&square(), spec, &Interrupt::new())
++            .expect_err("the spec is refused")
++            .error
++            .message
++    }
++
++    #[test]
++    fn an_offset_end_needs_a_length() {
++        assert_eq!(message(&spec(ExtrudeEnd::Offset(0.0), 0.0)), LENGTH_MESSAGE);
++    }
++
++    #[test]
++    fn a_shape_end_needs_a_solid() {
++        let empty = spec(ExtrudeEnd::Shape(Shape::empty()), 0.0);
++        assert_eq!(message(&empty), NO_SOLID_MESSAGE);
++    }
++
++    #[test]
++    fn a_taper_runs_along_the_normal() {
++        let mut oblique = spec(ExtrudeEnd::Offset(10.0), 0.1);
++        oblique.direction = Vector::new(0.0, 1.0, 1.0);
++        assert_eq!(message(&oblique), TAPER_DIRECTION_MESSAGE);
++    }
++
++    #[test]
++    fn a_taper_is_less_than_a_right_angle() {
++        assert_eq!(
++            message(&spec(ExtrudeEnd::Offset(10.0), FRAC_PI_2)),
++            TAPER_MESSAGE
++        );
++    }
++
++    #[test]
++    fn a_start_face_needs_a_face_or_a_shape_to_reach() {
++        let mut from_face = spec(ExtrudeEnd::Offset(10.0), 0.0);
++        from_face.start_face = Some(StartFace {
++            shape: square().shape,
++            face: 1,
++        });
++        assert_eq!(message(&from_face), START_FACE_MESSAGE);
++    }
++
++    #[test]
++    fn a_revolve_axis_lies_in_the_plane() {
++        let spec = RevolveTo {
++            axis: Axis {
++                origin: Point::new(0.0, 0.0, 1.0),
++                direction: Vector::new(1.0, 0.0, 0.0),
++            },
++            start: 0.0,
++            target: square().shape,
++            face: 1,
++            split_at_profile: true,
++        };
++        let failure = revolve_split(&square(), &spec, &Interrupt::new()).expect_err("refused");
++        assert_eq!(failure.error.message, AXIS_OUT_OF_PLANE_MESSAGE);
++    }
++
++    #[test]
++    fn a_refused_spec_has_no_polls() {
++        let failure = extrude_to(
++            &square(),
++            &spec(ExtrudeEnd::Offset(0.0), 0.0),
++            &Interrupt::new(),
++        )
++        .expect_err("the spec is refused");
++        assert_eq!(failure.polls, None);
++    }
++
++    #[test]
++    fn a_call_that_fails_in_the_shim_keeps_its_polls() {
++        let placement = Plane {
++            origin: Point::new(100.0, 100.0, 5.0),
++            ..Plane::XY
++        };
++        let beside = make_box(&placement, 10.0, 10.0, 10.0).expect("the box builds");
++        let end = ExtrudeEnd::Face {
++            shape: beside.shape,
++            face: 1,
++        };
++        let failure = extrude_to(&square(), &spec(end, 0.0), &Interrupt::new())
++            .expect_err("the extrusion never meets the box");
++        assert_eq!(failure.error.exception, "Partsmith_TargetNotReached");
++        assert!(failure.polls.is_some_and(|polls| polls.count > 0));
++    }
++}
+diff --git a/crates/partsmith-occt-sys/src/profiles.rs b/crates/partsmith-occt-sys/src/profiles.rs
+index 3746b87..7859f2f 100644
+--- a/crates/partsmith-occt-sys/src/profiles.rs
++++ b/crates/partsmith-occt-sys/src/profiles.rs
+@@ -453,7 +453,7 @@ pub fn make_profile(plane: &Plane, regions: &[PlanarRegion]) -> Result<PlanarPro
+ }
+ 
+ /// The tag of every edge, from the edge each curve produced (section 3.4.2, item 4).
+-fn edge_tags(
++pub(crate) fn edge_tags(
+     operation: Operation,
+     shape: &Shape,
+     tags: &[u32],
+diff --git a/crates/partsmith-occt-sys/tests/extents_follow_up.rs b/crates/partsmith-occt-sys/tests/extents_follow_up.rs
+new file mode 100644
+index 0000000..ea92f7c
+--- /dev/null
++++ b/crates/partsmith-occt-sys/tests/extents_follow_up.rs
+@@ -0,0 +1,736 @@
++//! The extents-follow-up spike (kernel spec section 8.10): every input of
++//! `extents_follow_up_inputs` with each construction, measured as section 8.1 item 4 asks where a
++//! test can: validity, the closed mesh, section 8.10's checks, the polls' count (up to the failure
++//! for a run that fails) and OCCT's history of every face, edge and vertex. Each test prints its
++//! measurements, one canonical `parity` line per result that the native and WebAssembly runs
++//! compare (ADR 0042), and a verdict per run on section 8.10's terms, and asserts the verdict the
++//! spike recorded. The bench rows time the runs and their polls.
++
++use std::collections::BTreeMap;
++
++use partsmith_mesh::{TessellationTolerance, WELD_TOLERANCE};
++use partsmith_occt_sys::{
++    ExtentFailure, ExtentResult, FaceRole, GeometryKind, Interrupt, LINEAR_TOLERANCE, Shape,
++    SubShapeKind, Validity, surface_distance,
++};
++
++use crate::common::assert_closed;
++use crate::extents_follow_up_inputs::{Expected, Run, VolumeCheck, Z, runs_of, solids};
++
++/// The tolerance of tests 137 and 138: 0.05 mm and 5 degrees.
++const FINE: TessellationTolerance = TessellationTolerance {
++    chord_deviation: 0.05,
++    angular_deviation: 0.087_266_462_599_716_48,
++};
++
++/// Section 8.10's mesh for the volume of a tapered ellipse or B-spline: 0.002 mm and 1 degree.
++const VOLUME_MESH: TessellationTolerance = TessellationTolerance {
++    chord_deviation: 0.002,
++    angular_deviation: 0.017_453_292_519_943_295,
++};
++
++/// Section 8.10's tolerances: an end or start cap on its surface, a taper's angle and a plane's
++/// angle about the axis, volumes, and the two frames' volumes.
++const SURFACE_TOLERANCE: f64 = LINEAR_TOLERANCE;
++const ANGLE_TOLERANCE: f64 = 1e-9;
++const VOLUME_TOLERANCE: f64 = 1e-6;
++const FRAME_TOLERANCE: f64 = 1e-9;
++
++/// The status exceptions of section 3.4.3 items 3 and 5, and of the closing check.
++const NOT_REACHED: &str = "Partsmith_TargetNotReached";
++const PARTLY_REACHED: &str = "Partsmith_TargetPartlyReached";
++const STARTS_INSIDE: &str = "Partsmith_TargetStartsInside";
++const TAPER_CLOSES: &str = "Partsmith_TaperCloses";
++
++/// The relative difference of two values.
++fn relative(actual: f64, expected: f64) -> f64 {
++    (actual - expected).abs() / expected.abs()
++}
++
++/// The canonical summary of a shape that the native and WebAssembly runs compare.
++fn parity_line(key: &str, shape: &Shape) -> String {
++    let volume = shape.volume().expect("the shape is measured");
++    let area = shape.area().expect("the shape is measured");
++    let bounds = shape.bounding_box().expect("the shape has bounds");
++    format!(
++        "parity {key}: faces={} edges={} vertices={} volume={volume:?} area={area:?} min={:?} max={:?}",
++        shape.count(SubShapeKind::Face),
++        shape.count(SubShapeKind::Edge),
++        shape.count(SubShapeKind::Vertex),
++        bounds.min,
++        bounds.max
++    )
++}
++
++/// The undirected edges of the welded mesh at 0.05 mm and 5 degrees that are not used by exactly
++/// two triangles (test 138's check), or the tessellation's error.
++fn open_mesh_edges(shape: &Shape) -> Result<usize, String> {
++    let mesh = shape
++        .tessellate(&FINE, &Interrupt::new())
++        .map_err(|error| error.detail())?;
++    let welded = mesh
++        .weld(WELD_TOLERANCE)
++        .expect("WELD_TOLERANCE is a valid weld tolerance")
++        .mesh;
++    let triangles: Vec<[usize; 3]> = welded
++        .triangles()
++        .iter()
++        .map(|corners| corners.map(|vertex| vertex as usize))
++        .collect();
++    let mut uses: BTreeMap<(usize, usize), usize> = BTreeMap::new();
++    for [first, second, third] in &triangles {
++        for (start, end) in [(*first, *second), (*second, *third), (*third, *first)] {
++            *uses.entry((start.min(end), start.max(end))).or_insert(0) += 1;
++        }
++    }
++    let open = uses.values().filter(|count| **count != 2).count();
++    if open == 0 {
++        assert_closed(&triangles);
++    }
++    Ok(open)
++}
++
++/// The faces of `result` with `role`.
++fn faces_with(result: &ExtentResult, wanted: impl Fn(FaceRole) -> bool) -> Vec<u32> {
++    let mut faces: Vec<u32> = result
++        .roles
++        .iter()
++        .filter(|name| wanted(name.role))
++        .map(|name| name.face)
++        .collect();
++    faces.dedup();
++    faces
++}
++
++/// The largest distance of the points of `faces` from the surface of `target`'s face.
++fn largest_distance(shape: &Shape, faces: &[u32], target: &(Shape, u32)) -> f64 {
++    faces
++        .iter()
++        .map(|face| {
++            surface_distance(shape, *face, &target.0, target.1)
++                .expect("the face's distance can be measured")
++        })
++        .fold(0.0, f64::max)
++}
++
++/// The taper of `face` measured with `Shape::edge_normals` on its edge in a start cap: the angle
++/// of its outward normal past the plane normal to `Z`, positive when the prism widens.
++fn taper_of(result: &ExtentResult, face: u32, start_edges: &[u32]) -> Option<f64> {
++    let topology = result.shape.topology().expect("the topology can be read");
++    let position = usize::try_from(face - 1).expect("an index");
++    let edge = topology.faces[position]
++        .edges
++        .iter()
++        .find(|edge| start_edges.contains(edge))?;
++    let normals = result
++        .shape
++        .edge_normals(*edge)
++        .expect("the edge normals can be read");
++    let normal = normals
++        .faces
++        .iter()
++        .find(|normal| normal.face == face)?
++        .normal;
++    Some((-normal.dot(Z)).asin())
++}
++
++/// The edges of the start caps of `result`.
++fn start_edges(result: &ExtentResult) -> Vec<u32> {
++    let topology = result.shape.topology().expect("the topology can be read");
++    let mut edges: Vec<u32> = faces_with(result, |role| role == FaceRole::StartCap)
++        .iter()
++        .flat_map(|face| {
++            topology.faces[usize::try_from(face - 1).expect("an index")]
++                .edges
++                .clone()
++        })
++        .collect();
++    edges.sort_unstable();
++    edges.dedup();
++    edges
++}
++
++/// The angle about `Z` of the plane of a planar face, in `[0, pi)`.
++fn plane_angle(shape: &Shape, face: u32) -> Option<f64> {
++    let geometry = shape.element(SubShapeKind::Face, face).ok()?;
++    if geometry.kind != GeometryKind::Plane {
++        return None;
++    }
++    let normal = geometry.direction?;
++    Some((-normal.x).atan2(normal.y).rem_euclid(std::f64::consts::PI))
++}
++
++/// A check: whether it passes and what it measured.
++struct Check {
++    name: &'static str,
++    passes: bool,
++    measured: String,
++}
++
++fn check(name: &'static str, passes: bool, measured: String) -> Check {
++    Check {
++        name,
++        passes,
++        measured,
++    }
++}
++
++/// The names of the history inputs.
++const INPUT_NAMES: [&str; 4] = ["profile", "target", "cutting face", "start cutting face"];
++
++/// How OCCT's history names each face, edge and vertex of `result`: a tally of the names, each
++/// the inputs and lists that hold the element (`profile Generated`, `cutting face Modified`) and
++/// the builder's caps (`FirstShape`, `LastShape`), or `none`.
++fn history_tally(result: &ExtentResult) -> String {
++    let mut parts = Vec::new();
++    for kind in [SubShapeKind::Face, SubShapeKind::Edge, SubShapeKind::Vertex] {
++        let mut tally: BTreeMap<String, usize> = BTreeMap::new();
++        for index in 1..=result.shape.count(kind) {
++            let mut names: Vec<String> = Vec::new();
++            for (list, origins) in [
++                ("Modified", result.history.modified_from(kind, index)),
++                ("Generated", result.history.generated_from(kind, index)),
++            ] {
++                for origin in origins {
++                    names.push(format!("{} {list}", INPUT_NAMES[origin.input]));
++                }
++            }
++            for cap in &result.caps {
++                if cap.element.kind == kind && cap.element.index == index {
++                    names.push(if cap.end { "LastShape" } else { "FirstShape" }.to_owned());
++                }
++            }
++            names.sort();
++            names.dedup();
++            let name = if names.is_empty() {
++                "none".to_owned()
++            } else {
++                names.join(" + ")
++            };
++            *tally.entry(name).or_insert(0) += 1;
++        }
++        parts.push(format!("{kind:?}s {tally:?}"));
++    }
++    parts.join("; ")
++}
++
++/// The checks of a run that built, with what each measured.
++fn checks_of(run: &Run, result: &ExtentResult) -> Vec<Check> {
++    let shape = &result.shape;
++    let is_valid = shape.is_valid().expect("the check runs");
++    let mut checks = vec![check(
++        "valid",
++        result.validity == Validity::AsBuilt && is_valid,
++        format!(
++            "{:?}, is_valid {is_valid}, {} solids",
++            result.validity,
++            solids(shape)
++        ),
++    )];
++    let open = open_mesh_edges(shape);
++    checks.push(check(
++        "closed",
++        open == Ok(0),
++        format!("{open:?} open mesh edges"),
++    ));
++
++    // Section 8.5's checks: the end on its target, every lateral face in one profile edge's
++    // Generated, and a taper's angle.
++    let end_caps = faces_with(result, |role| role == FaceRole::EndCap);
++    if let Some(target) = &run.target {
++        let distance = largest_distance(shape, &end_caps, target);
++        checks.push(check(
++            "end",
++            !end_caps.is_empty() && distance <= SURFACE_TOLERANCE,
++            format!(
++                "{} end caps at most {distance:?} mm from the target's surface",
++                end_caps.len()
++            ),
++        ));
++    }
++    let target_faces: Vec<(u32, u32)> = result
++        .roles
++        .iter()
++        .filter_map(|name| match name.role {
++            FaceRole::Target { face } => Some((name.face, face)),
++            _ => None,
++        })
++        .collect();
++    if run.target.is_none() && !target_faces.is_empty() {
++        let target = match &run.construction {
++            crate::extents_follow_up_inputs::Construction::Extrude(spec) => match &spec.end {
++                partsmith_occt_sys::ExtrudeEnd::Shape(shape) => shape.clone(),
++                _ => unreachable!("only a shape end names target faces"),
++            },
++            _ => unreachable!("only an extrusion names target faces"),
++        };
++        let distance = target_faces
++            .iter()
++            .map(|(face, of)| {
++                surface_distance(shape, *face, &target, *of).expect("the distance is measured")
++            })
++            .fold(0.0, f64::max);
++        checks.push(check(
++            "end",
++            distance <= SURFACE_TOLERANCE,
++            format!(
++                "{} target faces at most {distance:?} mm from their faces",
++                target_faces.len()
++            ),
++        ));
++    }
++    if let Some(target) = &run.target {
++        // For the record: every face on the target's surface, named an end cap or not.
++        let on_target: Vec<u32> = (1..=shape.count(SubShapeKind::Face))
++            .filter(|face| {
++                surface_distance(shape, *face, &target.0, target.1)
++                    .is_ok_and(|distance| distance <= SURFACE_TOLERANCE)
++            })
++            .collect();
++        let angles: Vec<String> = on_target
++            .iter()
++            .filter_map(|face| plane_angle(shape, *face).map(|angle| format!("{angle:?}")))
++            .collect();
++        println!(
++            "{}: faces on the target's surface {on_target:?}, plane angles about Z {angles:?}",
++            run.name()
++        );
++    }
++    let mut lateral_roles: BTreeMap<u32, usize> = BTreeMap::new();
++    let mut other_roles: BTreeMap<u32, usize> = BTreeMap::new();
++    for name in &result.roles {
++        match name.role {
++            FaceRole::Lateral { .. } => *lateral_roles.entry(name.face).or_insert(0) += 1,
++            _ => *other_roles.entry(name.face).or_insert(0) += 1,
++        }
++    }
++    let laterals: Vec<u32> = (1..=shape.count(SubShapeKind::Face))
++        .filter(|face| !other_roles.contains_key(face))
++        .collect();
++    let generated_once = laterals
++        .iter()
++        .filter(|face| lateral_roles.get(face) == Some(&1))
++        .count();
++    let one_role = (1..=shape.count(SubShapeKind::Face))
++        .filter(|face| {
++            lateral_roles.get(face).unwrap_or(&0) + other_roles.get(face).unwrap_or(&0) == 1
++        })
++        .count();
++    checks.push(check(
++        "generated",
++        !laterals.is_empty() && generated_once == laterals.len(),
++        format!(
++            "{} lateral faces, {generated_once} in one profile edge's Generated; {one_role} of {} faces have one role",
++            laterals.len(),
++            shape.count(SubShapeKind::Face)
++        ),
++    ));
++    if run.taper() != 0.0 {
++        let edges = start_edges(result);
++        let error = laterals
++            .iter()
++            .map(|face| {
++                taper_of(result, *face, &edges)
++                    .map_or(f64::INFINITY, |taper| (taper - run.taper()).abs())
++            })
++            .fold(0.0, f64::max);
++        checks.push(check(
++            "taper",
++            error <= ANGLE_TOLERANCE,
++            format!("taper error {error:?} rad"),
++        ));
++    }
++    if let Some(start) = &run.start {
++        let start_caps = faces_with(result, |role| role == FaceRole::StartCap);
++        let distance = largest_distance(shape, &start_caps, start);
++        checks.push(check(
++            "start",
++            !start_caps.is_empty() && distance <= SURFACE_TOLERANCE,
++            format!(
++                "{} start caps at most {distance:?} mm from the start face's surface",
++                start_caps.len()
++            ),
++        ));
++    }
++    let volume = shape.volume().expect("the shape is measured");
++    match run.volume {
++        VolumeCheck::None => {}
++        VolumeCheck::Exact(expected) => {
++            let gap = relative(volume, expected);
++            checks.push(check(
++                "volume",
++                gap <= VOLUME_TOLERANCE,
++                format!("volume {volume:?} against {expected:?}, {gap:.3e} relative"),
++            ));
++        }
++        VolumeCheck::Mesh(exact) => {
++            let mesh = shape
++                .tessellate(&VOLUME_MESH, &Interrupt::new())
++                .expect("the shape tessellates")
++                .signed_volume();
++            let gap = relative(volume, mesh);
++            checks.push(check(
++                "volume",
++                gap <= VOLUME_TOLERANCE,
++                format!(
++                    "volume {volume:?} against its mesh's {mesh:?}, {gap:.3e} relative; exact {exact:?}: volume {:.3e}, mesh {:.3e} relative",
++                    relative(volume, exact),
++                    relative(mesh, exact)
++                ),
++            ));
++        }
++    }
++    if let Some(angle) = run.plane_angle {
++        checks.push(if end_caps.is_empty() {
++            check(
++                "angle",
++                false,
++                format!("no end cap whose plane can be measured against {angle:?}"),
++            )
++        } else {
++            let error = end_caps
++                .iter()
++                .map(|face| {
++                    plane_angle(shape, *face).map_or(f64::INFINITY, |found| (found - angle).abs())
++                })
++                .fold(0.0, f64::max);
++            check(
++                "angle",
++                error <= ANGLE_TOLERANCE,
++                format!("end cap planes {error:?} rad from {angle:?}"),
++            )
++        });
++    }
++    checks
++}
++
++/// The verdict on a run's outcome: whether it passes section 8.10's terms, and the failures.
++fn verdict(
++    run: &Run,
++    outcome: &Result<ExtentResult, ExtentFailure>,
++    checks: &[Check],
++) -> (bool, Vec<String>) {
++    let outcome = outcome.as_ref().map_err(|failure| &failure.error);
++    let failed: Vec<String> = checks
++        .iter()
++        .filter(|check| !check.passes)
++        .map(|check| format!("{}: {}", check.name, check.measured))
++        .collect();
++    match (run.expected, outcome) {
++        (Expected::Builds, Ok(_)) => (failed.is_empty(), failed),
++        (Expected::Builds, Err(error)) => (false, vec![format!("fails: {}", error.detail())]),
++        (Expected::NotReached, Err(error)) if error.exception == NOT_REACHED => (true, Vec::new()),
++        (Expected::PartlyReached, Err(error)) if error.exception == PARTLY_REACHED => {
++            (true, Vec::new())
++        }
++        (Expected::TargetKind, Err(error))
++            if [NOT_REACHED, PARTLY_REACHED, STARTS_INSIDE].contains(&error.exception.as_str()) =>
++        {
++            (true, Vec::new())
++        }
++        (Expected::CannotEnd, Err(error))
++            if [NOT_REACHED, PARTLY_REACHED].contains(&error.exception.as_str()) =>
++        {
++            (true, Vec::new())
++        }
++        // `Failed` as section 3.4.3 classifies it: the target statuses are kinds of their own.
++        (Expected::NoValidSolid, Err(error))
++            if error.exception == TAPER_CLOSES
++                || error.exception == "Partsmith_InvalidResult"
++                || (error.kind == partsmith_occt_sys::KernelErrorKind::Failed
++                    && ![NOT_REACHED, PARTLY_REACHED, STARTS_INSIDE]
++                        .contains(&error.exception.as_str())) =>
++        {
++            (true, Vec::new())
++        }
++        (Expected::NoValidSolid, Ok(result)) if result.validity == Validity::Invalid => {
++            (true, Vec::new())
++        }
++        (_, Err(error)) => (false, vec![format!("wrong status: {}", error.detail())]),
++        (_, Ok(result)) => (
++            false,
++            vec![format!(
++                "builds a solid ({:?}) where none is asked",
++                result.validity
++            )],
++        ),
++    }
++}
++
++/// Builds, measures and prints every run of `input`, and returns each run's verdict.
++fn measure(input: &str) -> Vec<(String, bool)> {
++    let mut verdicts = Vec::new();
++    let mut frames: Vec<(String, f64, usize)> = Vec::new();
++    for run in runs_of(input) {
++        let name = run.name();
++        let outcome = run.build(&Interrupt::new());
++        let checks = match &outcome {
++            Ok(result) => {
++                println!("{name}: polls {} (untimed)", result.polls.count);
++                println!("{name}: history {}", history_tally(result));
++                let roles: Vec<String> = result
++                    .roles
++                    .iter()
++                    .map(|name| format!("{}={:?}", name.face, name.role))
++                    .collect();
++                println!("{name}: roles {}", roles.join(" "));
++                println!("{}", parity_line(&name, &result.shape));
++                let end_caps = faces_with(result, |role| role == FaceRole::EndCap);
++                frames.push((
++                    name.clone(),
++                    result.shape.volume().expect("measured"),
++                    end_caps.len(),
++                ));
++                checks_of(&run, result)
++            }
++            Err(failure) => {
++                if let Some(polls) = failure.polls {
++                    println!("{name}: polls {} (untimed)", polls.count);
++                }
++                println!(
++                    "{name}: {:?} {}",
++                    failure.error.kind,
++                    failure.error.detail()
++                );
++                Vec::new()
++            }
++        };
++        for check in &checks {
++            println!(
++                "{name}: {} {}: {}",
++                check.name,
++                if check.passes { "passes" } else { "fails" },
++                check.measured
++            );
++        }
++        let (passes, failures) = verdict(&run, &outcome, &checks);
++        println!(
++            "{name}: verdict {} {:?}",
++            if passes { "passes" } else { "fails" },
++            failures
++        );
++        verdicts.push((name, passes));
++    }
++    // The seams across the end: each frame's end caps, and the two frames' volumes.
++    if input.starts_with("seam-")
++        && let [
++            (first, first_volume, first_caps),
++            (second, second_volume, second_caps),
++        ] = frames.as_slice()
++    {
++        let gap = relative(*second_volume, *first_volume);
++        println!(
++            "{input}: frames {first} {first_caps} end caps, {second} {second_caps} end caps, volumes {gap:.3e} relative ({})",
++            if gap <= FRAME_TOLERANCE {
++                "equal"
++            } else {
++                "differ"
++            }
++        );
++    }
++    verdicts
++}
++
++/// Runs `input` and asserts each run's verdict against the recorded one.
++fn assert_recorded(input: &str) {
++    for (name, passes) in measure(input) {
++        let recorded = RECORDED
++            .iter()
++            .find(|(recorded_name, _)| *recorded_name == name)
++            .map(|(_, passes)| *passes);
++        assert_eq!(Some(passes), recorded, "{name}'s verdict");
++    }
++}
++
++/// Every run's verdict, as the spike recorded it on 2026-12-12.
++const RECORDED: &[(&str, bool)] = &[
++    ("box-top-down split", false),
++    ("box-top-up split", false),
++    ("cone-full split", false),
++    ("cone-full heights-attempt", true),
++    ("cone-never split", true),
++    ("cone-never heights-attempt", true),
++    ("cone-part split", true),
++    ("cone-part heights-attempt", true),
++    ("ellipse-block split", false),
++    ("ellipse-roll split", false),
++    ("ellipse-taper-in draft", false),
++    ("ellipse-taper-out draft", false),
++    ("rect-taper-block draft", true),
++    ("rect-taper-roll draft", true),
++    ("ring-coaxial-cylinder split", true),
++    ("ring-coaxial-cylinder feature", false),
++    ("ring-plane-1mm split", true),
++    ("ring-plane-1mm feature", false),
++    ("ring-plane-60 split", true),
++    ("ring-plane-60 cutting-face-only", false),
++    ("ring-plane-60 feature", false),
++    ("ring-plane-never split", true),
++    ("ring-plane-never feature", false),
++    ("ring-post split", true),
++    ("ring-post feature", false),
++    ("seam-bore target-frame", true),
++    ("seam-bore turned-frame", true),
++    ("seam-roll target-frame", true),
++    ("seam-roll turned-frame", true),
++    ("spline-block split", false),
++    ("spline-roll split", false),
++    ("spline-taper-in draft", false),
++    ("spline-taper-out draft", false),
++    ("start-tilted split", true),
++    ("taper-30-over-40 checked", true),
++    ("taper-30-over-40 unchecked", true),
++    ("taper-30-over-50 checked", true),
++    ("taper-30-over-50 unchecked", true),
++    ("taper-60-over-30 checked", true),
++    ("taper-60-over-30 unchecked", true),
++    ("test18-deep checked", true),
++    ("test18-deep unchecked", false),
++    ("two-rects-block split", true),
++    ("two-rects-taper draft", true),
++];
++
++#[test]
++fn cone_full() {
++    assert_recorded("cone-full");
++}
++
++#[test]
++fn cone_part() {
++    assert_recorded("cone-part");
++}
++
++#[test]
++fn cone_never() {
++    assert_recorded("cone-never");
++}
++
++#[test]
++fn start_tilted() {
++    assert_recorded("start-tilted");
++}
++
++#[test]
++fn taper_60_over_30() {
++    assert_recorded("taper-60-over-30");
++}
++
++#[test]
++fn taper_30_over_50() {
++    assert_recorded("taper-30-over-50");
++}
++
++#[test]
++fn taper_30_over_40() {
++    assert_recorded("taper-30-over-40");
++}
++
++#[test]
++fn test18_deep() {
++    assert_recorded("test18-deep");
++}
++
++#[test]
++fn two_rects_block() {
++    assert_recorded("two-rects-block");
++}
++
++#[test]
++fn two_rects_taper() {
++    assert_recorded("two-rects-taper");
++}
++
++#[test]
++fn ellipse_block() {
++    assert_recorded("ellipse-block");
++}
++
++#[test]
++fn ellipse_roll() {
++    assert_recorded("ellipse-roll");
++}
++
++#[test]
++fn ellipse_taper_out() {
++    assert_recorded("ellipse-taper-out");
++}
++
++#[test]
++fn ellipse_taper_in() {
++    assert_recorded("ellipse-taper-in");
++}
++
++#[test]
++fn spline_block() {
++    assert_recorded("spline-block");
++}
++
++#[test]
++fn spline_roll() {
++    assert_recorded("spline-roll");
++}
++
++#[test]
++fn spline_taper_out() {
++    assert_recorded("spline-taper-out");
++}
++
++#[test]
++fn spline_taper_in() {
++    assert_recorded("spline-taper-in");
++}
++
++#[test]
++fn rect_taper_roll() {
++    assert_recorded("rect-taper-roll");
++}
++
++#[test]
++fn rect_taper_block() {
++    assert_recorded("rect-taper-block");
++}
++
++#[test]
++fn box_top_up() {
++    assert_recorded("box-top-up");
++}
++
++#[test]
++fn box_top_down() {
++    assert_recorded("box-top-down");
++}
++
++#[test]
++fn seam_roll() {
++    assert_recorded("seam-roll");
++}
++
++#[test]
++fn seam_bore() {
++    assert_recorded("seam-bore");
++}
++
++#[test]
++fn ring_plane_60() {
++    assert_recorded("ring-plane-60");
++}
++
++#[test]
++fn ring_plane_1mm() {
++    assert_recorded("ring-plane-1mm");
++}
++
++#[test]
++fn ring_coaxial_cylinder() {
++    assert_recorded("ring-coaxial-cylinder");
++}
++
++#[test]
++fn ring_plane_never() {
++    assert_recorded("ring-plane-never");
++}
++
++#[test]
++fn ring_post() {
++    assert_recorded("ring-post");
++}
+diff --git a/crates/partsmith-occt-sys/tests/extents_follow_up_inputs.rs b/crates/partsmith-occt-sys/tests/extents_follow_up_inputs.rs
+new file mode 100644
+index 0000000..0467188
+--- /dev/null
++++ b/crates/partsmith-occt-sys/tests/extents_follow_up_inputs.rs
+@@ -0,0 +1,858 @@
++//! The inputs of the extents-follow-up spike (kernel spec section 8.10), shared by its tests and
++//! its bench rows (`benches/budgets.rs` includes this file with `#[path]`). `RECT`, test 18's
++//! profile, `RING`, `BLOCK`, `BLOCK_BOTTOM` and `ROLL` are kernel.md's fixtures (tests 15, 18 and
++//! 30, and section 6 before test 212), the ellipse is test 191's `E((3,4), (10,0), 5)` tagged 7
++//! and the B-spline region test 196's `S` tagged 1 with the line from (10,0) to (0,0) tagged 2.
++//! What section 8.10 leaves open is fixed here:
++//! - The cones are `make_cone` along x with half-angle 30 degrees, their axis at y = 25 and
++//!   z = 120: reached in full, from x = -10 to 90 with radii 30 and 30 + 100 tan 30 (it covers
++//!   `RECT` everywhere, 38 to 95 mm above it); reached in part, from x = 40 to 90 with radii 30
++//!   and 30 + 50 tan 30 (its surface extended to x below 40 narrows under 25 mm before x = 31);
++//!   never reached, the first cone moved to y = 225, beside the prism.
++//! - The start face is the `Top` face of `make_box(&Plane { origin: (-10,-10,-30), .. }, 100,
++//!   70, 20)` turned by 10 degrees about the x axis through the origin: under all of `RECT`,
++//!   from z = -10.15 at y = 0 to z = -1.34 at y = 50.
++//! - The body 200 mm deep is `make_box(&Plane { origin: (-10,-10,0), .. }, 100, 70, 200)`, its
++//!   `Top` face at z = 200 the target, with test 18's profile on its bottom face.
++//! - The two disjoint rectangles run from (10,10) to (30,30) and from (50,20) to (70,40), each
++//!   tagged 1 to 4, under `BLOCK`. Their taper is 5 degrees outward. "Tapered 5 degrees" is
++//!   outward wherever section 8.10 does not say inward.
++//! - The revolve targets: the `Bottom` face of `make_box(&Plane { origin: (0,0,20), normal: n,
++//!   x_axis: (cos 60, sin 60, 0) }, 30, 30, 10)` with `n` = (-sin 60, cos 60, 0), on the plane
++//!   through the axis at 60 degrees; the same box moved 1 mm along `n`, on the plane at 1 mm
++//!   from the axis; the `Side` of `make_cylinder(&Plane { origin: (0,0,-10), .. }, 15, 30)`,
++//!   coaxial with Z, which cuts `RING` (radii 10 to 20) along its whole turn, so that no
++//!   revolution can end on it and its right outcome is a target status (section 3.4.3 item 5);
++//!   the `Bottom` face of `make_box(&Plane { origin: (30,-40,-10), normal: (1,0,0), x_axis:
++//!   (0,1,0) }, 80, 30, 10)` at x = 30, which `RING` never reaches. The spike also runs a
++//!   reading section 8.10 does not name: a post along Z beside the axis, the `Side` of
++//!   `make_cylinder(&Plane { origin: (15 cos 60, 15 sin 60, -10), .. }, 8, 30)`, its axis 15 mm
++//!   from Z at 60 degrees.
++//! - `RING` up to the plane at 60 degrees also runs construction (a) as section 8.10 words it,
++//!   split at the cutting face alone, to record why (a) splits at the profile too.
++
++#![allow(dead_code)]
++
++use std::f64::consts::PI;
++use std::time::Duration;
++
++use partsmith_occt_sys::{
++    Axis, ConeRange, CuttingFrame, ExtentFailure, ExtentResult, ExtrudeEnd, ExtrudeTo, Interrupt,
++    PlanarProfile, Plane, Point, Point2, Primitive, PrimitiveFace, RevolveTo, Shape, StartFace,
++    SubShapeKind, Transform, Vector, cut, ellipse_profile, extrude_to, make_box, make_cone,
++    make_cylinder, make_profile, revolve_feature, revolve_split, spline_region_profile, transform,
++};
++
++use crate::common::{
++    face_with_role, rectangle, rectangle_profile, rectangle_with_hole_profile, region,
++    ring_profile, z_axis,
++};
++
++/// `Z`, the direction (0,0,1).
++pub const Z: Vector = Vector::new(0.0, 0.0, 1.0);
++
++/// `T5`, the angle of 5 degrees in radians.
++pub const T5: f64 = 0.087_266_462_599_716_47;
++
++/// Section 8.10's times natively: `RECT` up to the cone, the tapered B-spline region and `RING`
++/// up to the plane at 60 degrees (section 8.5's numbers).
++pub const CONE_BUDGET: Duration = Duration::from_millis(30);
++pub const SPLINE_TAPER_BUDGET: Duration = Duration::from_millis(60);
++pub const REVOLVE_BUDGET: Duration = Duration::from_millis(30);
++
++/// The input classes of section 8.10's Pass, and the inputs it measures for its Decision alone.
++#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
++pub enum Class {
++    Cones,
++    StartFaces,
++    SteepTaper,
++    SeveralRegions,
++    EllipsesAndSplines,
++    TapersUpToCylinderOrShape,
++    /// `RECT` on the box's top face, which section 3.4.3 item 3 asks about.
++    ProfileOnBoundary,
++    /// The seams across the end, for the cutting cylinder's frame.
++    Seams,
++    Revolve,
++}
++
++/// What section 8.10 asks of an input.
++#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
++pub enum Expected {
++    /// A solid that passes every check.
++    Builds,
++    /// `TargetNotReached`, never a solid.
++    NotReached,
++    /// `TargetPartlyReached`, never a solid.
++    PartlyReached,
++    /// No valid solid: `Failed` or `InvalidResult` as built, or the closing check's refusal.
++    NoValidSolid,
++    /// No solid: one of the target kinds, recorded.
++    TargetKind,
++    /// `TargetPartlyReached` or `TargetNotReached`, never a solid: a target the construction
++    /// cannot end on (section 3.4.3 item 5's outcome).
++    CannotEnd,
++}
++
++/// A volume section 8.10 checks.
++#[derive(Debug, Clone, Copy, PartialEq)]
++pub enum VolumeCheck {
++    /// None.
++    None,
++    /// This value within 1e-6 relative: an area times a height, or test 107's volume.
++    Exact(f64),
++    /// The volume of the mesh at 0.002 mm and 1 degree within 1e-6 relative; the value is the
++    /// exact volume, printed beside it.
++    Mesh(f64),
++}
++
++/// The construction a run builds.
++#[derive(Debug, Clone)]
++pub enum Construction {
++    Extrude(ExtrudeTo),
++    RevolveSplit(RevolveTo),
++    RevolveFeature(RevolveTo),
++}
++
++/// One run: an input with one construction or option.
++#[derive(Debug, Clone)]
++pub struct Run {
++    /// The input's name.
++    pub input: &'static str,
++    /// The construction's or option's name.
++    pub variant: &'static str,
++    pub class: Class,
++    pub profile: PlanarProfile,
++    pub construction: Construction,
++    pub expected: Expected,
++    /// The face the end caps lie on: a face end's target, or a revolution's.
++    pub target: Option<(Shape, u32)>,
++    /// The face the start caps lie on.
++    pub start: Option<(Shape, u32)>,
++    pub volume: VolumeCheck,
++    /// The angle of the plane through the axis that a revolution ends on.
++    pub plane_angle: Option<f64>,
++    /// The time natively.
++    pub budget: Option<Duration>,
++}
++
++impl Run {
++    /// The run's name, as its bench row and test lines write it.
++    pub fn name(&self) -> String {
++        format!("{} {}", self.input, self.variant)
++    }
++
++    /// Builds the run's construction.
++    #[expect(
++        clippy::result_large_err,
++        reason = "the facade's ExtentFailure keeps a failed call's polls for the spike's record"
++    )]
++    pub fn build(&self, interrupt: &Interrupt) -> Result<ExtentResult, ExtentFailure> {
++        match &self.construction {
++            Construction::Extrude(spec) => extrude_to(&self.profile, spec, interrupt),
++            Construction::RevolveSplit(spec) => revolve_split(&self.profile, spec, interrupt),
++            Construction::RevolveFeature(spec) => revolve_feature(&self.profile, spec, interrupt),
++        }
++    }
++
++    /// The taper the run asks for.
++    pub fn taper(&self) -> f64 {
++        match &self.construction {
++            Construction::Extrude(spec) => spec.taper,
++            _ => 0.0,
++        }
++    }
++}
++
++/// A plane with this origin, normal and x axis.
++fn plane(origin: (f64, f64, f64), normal: (f64, f64, f64), x_axis: (f64, f64, f64)) -> Plane {
++    Plane {
++        origin: Point::new(origin.0, origin.1, origin.2),
++        normal: Vector::new(normal.0, normal.1, normal.2),
++        x_axis: Vector::new(x_axis.0, x_axis.1, x_axis.2),
++    }
++}
++
++/// A shape and the index of its face with `role`.
++fn face_of(primitive: &Primitive, role: PrimitiveFace) -> (Shape, u32) {
++    (primitive.shape.clone(), face_with_role(primitive, role))
++}
++
++/// `BLOCK` and `BLOCK_BOTTOM`.
++pub fn block() -> (Shape, u32) {
++    let block = make_box(
++        &plane((-10.0, -10.0, 30.0), (0.0, 0.0, 1.0), (1.0, 0.0, 0.0)),
++        100.0,
++        70.0,
++        20.0,
++    )
++    .expect("BLOCK builds");
++    face_of(&block, PrimitiveFace::Bottom)
++}
++
++/// `ROLL` with this x axis, and its `Side` face.
++fn roll(x_axis: (f64, f64, f64)) -> (Shape, u32) {
++    let roll = make_cylinder(
++        &plane((-10.0, 25.0, 100.0), (1.0, 0.0, 0.0), x_axis),
++        60.0,
++        100.0,
++    )
++    .expect("ROLL builds");
++    face_of(&roll, PrimitiveFace::Side)
++}
++
++/// A cone along x with half-angle 30 degrees from `start_x` over `height`, radius 30 at its start,
++/// its axis at y = `axis_y` and z = 120, and its `Side` face.
++fn cone(start_x: f64, axis_y: f64, height: f64) -> (Shape, u32) {
++    let top = 30.0 + height * (PI / 6.0).tan();
++    let cone = make_cone(
++        &plane((start_x, axis_y, 120.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)),
++        30.0,
++        top,
++        height,
++    )
++    .expect("the cone builds");
++    face_of(&cone, PrimitiveFace::Side)
++}
++
++/// The start face: the `Top` face of the box under `RECT` turned by 10 degrees about x.
++fn tilted_start() -> (Shape, u32) {
++    let block = make_box(
++        &plane((-10.0, -10.0, -30.0), (0.0, 0.0, 1.0), (1.0, 0.0, 0.0)),
++        100.0,
++        70.0,
++        20.0,
++    )
++    .expect("the box builds");
++    let top = face_with_role(&block, PrimitiveFace::Top);
++    let x_axis = Axis {
++        origin: Point::new(0.0, 0.0, 0.0),
++        direction: Vector::new(1.0, 0.0, 0.0),
++    };
++    let turned = transform(
++        &block.shape,
++        &Transform::rotation(&x_axis, 10.0_f64.to_radians()),
++    )
++    .expect("the box turns");
++    let image =
++        turned.history.inputs[0].faces[usize::try_from(top - 1).expect("an index")].modified[0];
++    (turned.shape, image)
++}
++
++/// The face of the cylinder of radius 60 in the tube of section 8.10's second seam input.
++fn bore() -> (Shape, u32) {
++    let frame = plane((-10.0, 25.0, 0.0), (1.0, 0.0, 0.0), (0.0, 0.0, 1.0));
++    let outer = make_cylinder(&frame, 80.0, 100.0).expect("the cylinder builds");
++    let inner = make_cylinder(&frame, 60.0, 100.0).expect("the cylinder builds");
++    let tube = cut(
++        &outer.shape,
++        std::slice::from_ref(&inner.shape),
++        &Interrupt::new(),
++    )
++    .expect("the tube cuts");
++    let side = face_with_role(&inner, PrimitiveFace::Side);
++    let image =
++        tube.history.inputs[1].faces[usize::try_from(side - 1).expect("an index")].modified[0];
++    (tube.shape, image)
++}
++
++/// The square from (30,15) to (50,35) on `Plane::XY`.
++fn square() -> PlanarProfile {
++    make_profile(&Plane::XY, &[region(rectangle((30.0, 15.0), (50.0, 35.0)))])
++        .expect("the square builds")
++}
++
++/// The two disjoint 20 x 20 mm rectangles.
++fn two_rectangles() -> PlanarProfile {
++    make_profile(
++        &Plane::XY,
++        &[
++            region(rectangle((10.0, 10.0), (30.0, 30.0))),
++            region(rectangle((50.0, 20.0), (70.0, 40.0))),
++        ],
++    )
++    .expect("the rectangles build")
++}
++
++/// Test 191's ellipse.
++pub fn ellipse() -> PlanarProfile {
++    ellipse_profile(
++        &Plane::XY,
++        Point2 { x: 3.0, y: 4.0 },
++        Point2 { x: 10.0, y: 0.0 },
++        5.0,
++        7,
++    )
++    .expect("the ellipse builds")
++}
++
++/// Test 196's B-spline region.
++pub fn spline_region() -> PlanarProfile {
++    let poles = [
++        Point2 { x: 0.0, y: 0.0 },
++        Point2 { x: 5.0, y: 10.0 },
++        Point2 { x: 10.0, y: 0.0 },
++    ];
++    spline_region_profile(&Plane::XY, &poles, &[0.0, 1.0], &[3, 3], 2, 1, 2)
++        .expect("the B-spline region builds")
++}
++
++/// The area of the ellipse of radii 10 and 5, and of test 196's region.
++pub const ELLIPSE_AREA: f64 = 50.0 * PI;
++pub const SPLINE_AREA: f64 = 100.0 / 3.0;
++
++/// Simpson's rule for `function` over `[start, end]` in `intervals` (even) parts.
++fn simpson(function: impl Fn(f64) -> f64, start: f64, end: f64, intervals: u32) -> f64 {
++    let step = (end - start) / f64::from(intervals);
++    let inner: f64 = (1..intervals)
++        .map(|interval| {
++            let weight = if interval % 2 == 1 { 4.0 } else { 2.0 };
++            weight * function(start + f64::from(interval) * step)
++        })
++        .sum();
++    (function(start) + function(end) + inner) * step / 3.0
++}
++
++/// The exact volume of a region tapered by `taper` over `height`: its section at height `h` is
++/// the region offset by `h tan(taper)`, mitered at its corners, of area `area + perimeter d +
++/// corners d^2` with `corners` the sum of `tan(phi / 2)` over its corners' turns `phi` and half
++/// the turn of its smooth parts.
++fn tapered_volume(area: f64, perimeter: f64, corners: f64, taper: f64, height: f64) -> f64 {
++    let slope = taper.tan();
++    area * height
++        + perimeter * slope * height.powi(2) / 2.0
++        + corners * slope.powi(2) * height.powi(3) / 3.0
++}
++
++/// The exact volume of test 191's ellipse tapered by `taper` over 10 mm.
++fn ellipse_tapered_volume(taper: f64) -> f64 {
++    let perimeter = simpson(
++        |angle: f64| (100.0 * angle.sin().powi(2) + 25.0 * angle.cos().powi(2)).sqrt(),
++        0.0,
++        2.0 * PI,
++        20_000,
++    );
++    tapered_volume(ELLIPSE_AREA, perimeter, PI, taper, 10.0)
++}
++
++/// The exact volume of test 196's region tapered by `taper` over 10 mm: the arc of
++/// `y = 2x - x^2 / 5` and the line, which meet at two corners that each turn by
++/// `atan2(2, -1)`, and the arc turns by `2 atan 2`.
++fn spline_tapered_volume(taper: f64) -> f64 {
++    let arc = simpson(
++        |x: f64| (1.0 + (2.0 - 2.0 * x / 5.0).powi(2)).sqrt(),
++        0.0,
++        10.0,
++        20_000,
++    );
++    let corner = 2.0_f64.atan2(-1.0);
++    let corners = 2.0 * (corner / 2.0).tan() + 2.0_f64.atan();
++    tapered_volume(SPLINE_AREA, 10.0 + arc, corners, taper, 10.0)
++}
++
++/// An extrusion along `Z` from 0 with the target's frame and the closing check on.
++fn extrusion(end: ExtrudeEnd, taper: f64) -> ExtrudeTo {
++    ExtrudeTo {
++        direction: Z,
++        start: 0.0,
++        end,
++        taper,
++        start_face: None,
++        frame: CuttingFrame::Target,
++        cone_range: ConeRange::Projected,
++        closing_check: true,
++    }
++}
++
++/// A face end.
++fn face_end(target: &(Shape, u32)) -> ExtrudeEnd {
++    ExtrudeEnd::Face {
++        shape: target.0.clone(),
++        face: target.1,
++    }
++}
++
++/// A run of `extrude_to` with what the tests check by default.
++fn extrude_run(
++    input: &'static str,
++    variant: &'static str,
++    class: Class,
++    profile: PlanarProfile,
++    spec: ExtrudeTo,
++    expected: Expected,
++) -> Run {
++    Run {
++        input,
++        variant,
++        class,
++        profile,
++        construction: Construction::Extrude(spec),
++        expected,
++        target: None,
++        start: None,
++        volume: VolumeCheck::None,
++        plane_angle: None,
++        budget: None,
++    }
++}
++
++/// The runs of an extrusion up to a face, with the target face named for the end check.
++fn face_run(
++    input: &'static str,
++    variant: &'static str,
++    class: Class,
++    profile: PlanarProfile,
++    target: &(Shape, u32),
++    taper: f64,
++    expected: Expected,
++) -> Run {
++    Run {
++        target: Some(target.clone()),
++        ..extrude_run(
++            input,
++            variant,
++            class,
++            profile,
++            extrusion(face_end(target), taper),
++            expected,
++        )
++    }
++}
++
++/// The runs of the cone class: the cutting cone as section 8.10 writes it, and the attempt with
++/// its v range from the corners' heights.
++fn cone_runs() -> Vec<Run> {
++    let inputs = [
++        ("cone-full", cone(-10.0, 25.0, 100.0), Expected::Builds),
++        ("cone-part", cone(40.0, 25.0, 50.0), Expected::PartlyReached),
++        (
++            "cone-never",
++            cone(-10.0, 225.0, 100.0),
++            Expected::NotReached,
++        ),
++    ];
++    let mut runs = Vec::new();
++    for (input, target, expected) in inputs {
++        for (variant, range) in [
++            ("split", ConeRange::Projected),
++            ("heights-attempt", ConeRange::Heights),
++        ] {
++            let mut run = face_run(
++                input,
++                variant,
++                Class::Cones,
++                rectangle_profile(),
++                &target,
++                0.0,
++                expected,
++            );
++            if let Construction::Extrude(spec) = &mut run.construction {
++                spec.cone_range = range;
++            }
++            if input == "cone-full" {
++                run.budget = Some(CONE_BUDGET);
++            }
++            runs.push(run);
++        }
++    }
++    runs
++}
++
++/// The run of the start face class.
++fn start_runs() -> Vec<Run> {
++    let start = tilted_start();
++    let mut spec = extrusion(face_end(&block()), 0.0);
++    spec.start_face = Some(StartFace {
++        shape: start.0.clone(),
++        face: start.1,
++    });
++    vec![Run {
++        target: Some(block()),
++        start: Some(start),
++        ..extrude_run(
++            "start-tilted",
++            "split",
++            Class::StartFaces,
++            rectangle_profile(),
++            spec,
++            Expected::Builds,
++        )
++    }]
++}
++
++/// The runs of the steep taper class, each with the closing check on (the construction) and off
++/// (what the draft gives on its own).
++fn steep_runs() -> Vec<Run> {
++    let deep = make_box(
++        &plane((-10.0, -10.0, 0.0), (0.0, 0.0, 1.0), (1.0, 0.0, 0.0)),
++        100.0,
++        70.0,
++        200.0,
++    )
++    .expect("the deep body builds");
++    let deep_top = face_of(&deep, PrimitiveFace::Top);
++    let mut runs = Vec::new();
++    for (variant, closing_check) in [("checked", true), ("unchecked", false)] {
++        let offset = |input, length: f64, degrees: f64, expected| {
++            let mut spec = extrusion(ExtrudeEnd::Offset(length), -f64::to_radians(degrees));
++            spec.closing_check = closing_check;
++            extrude_run(
++                input,
++                variant,
++                Class::SteepTaper,
++                rectangle_profile(),
++                spec,
++                expected,
++            )
++        };
++        runs.push(offset(
++            "taper-60-over-30",
++            30.0,
++            60.0,
++            Expected::NoValidSolid,
++        ));
++        runs.push(offset(
++            "taper-30-over-50",
++            50.0,
++            30.0,
++            Expected::NoValidSolid,
++        ));
++        runs.push(Run {
++            volume: VolumeCheck::Exact(68_355.588_453),
++            ..offset("taper-30-over-40", 40.0, 30.0, Expected::Builds)
++        });
++        let mut deep_run = face_run(
++            "test18-deep",
++            variant,
++            Class::SteepTaper,
++            rectangle_with_hole_profile(),
++            &deep_top,
++            -T5,
++            Expected::NoValidSolid,
++        );
++        if let Construction::Extrude(spec) = &mut deep_run.construction {
++            spec.closing_check = closing_check;
++        }
++        runs.push(deep_run);
++    }
++    runs
++}
++
++/// The runs of the several regions class.
++fn region_runs() -> Vec<Run> {
++    vec![
++        face_run(
++            "two-rects-block",
++            "split",
++            Class::SeveralRegions,
++            two_rectangles(),
++            &block(),
++            0.0,
++            Expected::Builds,
++        ),
++        extrude_run(
++            "two-rects-taper",
++            "draft",
++            Class::SeveralRegions,
++            two_rectangles(),
++            extrusion(ExtrudeEnd::Offset(10.0), T5),
++            Expected::Builds,
++        ),
++    ]
++}
++
++/// The runs of the ellipse and B-spline class.
++fn curve_runs() -> Vec<Run> {
++    let class = Class::EllipsesAndSplines;
++    let mut runs = Vec::new();
++    for (name, profile, area) in [
++        ("ellipse", ellipse(), ELLIPSE_AREA),
++        ("spline", spline_region(), SPLINE_AREA),
++    ] {
++        let tapered = |input, taper: f64| {
++            let exact = if name == "ellipse" {
++                ellipse_tapered_volume(taper)
++            } else {
++                spline_tapered_volume(taper)
++            };
++            Run {
++                volume: VolumeCheck::Mesh(exact),
++                budget: (name == "spline").then_some(SPLINE_TAPER_BUDGET),
++                ..extrude_run(
++                    input,
++                    "draft",
++                    class,
++                    profile.clone(),
++                    extrusion(ExtrudeEnd::Offset(10.0), taper),
++                    Expected::Builds,
++                )
++            }
++        };
++        let (block_input, roll_input, out_input, in_input) = if name == "ellipse" {
++            (
++                "ellipse-block",
++                "ellipse-roll",
++                "ellipse-taper-out",
++                "ellipse-taper-in",
++            )
++        } else {
++            (
++                "spline-block",
++                "spline-roll",
++                "spline-taper-out",
++                "spline-taper-in",
++            )
++        };
++        runs.push(Run {
++            volume: VolumeCheck::Exact(area * 30.0),
++            ..face_run(
++                block_input,
++                "split",
++                class,
++                profile.clone(),
++                &block(),
++                0.0,
++                Expected::Builds,
++            )
++        });
++        runs.push(face_run(
++            roll_input,
++            "split",
++            class,
++            profile.clone(),
++            &roll((0.0, 1.0, 0.0)),
++            0.0,
++            Expected::Builds,
++        ));
++        runs.push(tapered(out_input, T5));
++        runs.push(tapered(in_input, -T5));
++    }
++    runs
++}
++
++/// The runs of the class of tapers up to a cylinder or a shape.
++fn taper_runs() -> Vec<Run> {
++    let class = Class::TapersUpToCylinderOrShape;
++    vec![
++        face_run(
++            "rect-taper-roll",
++            "draft",
++            class,
++            rectangle_profile(),
++            &roll((0.0, 1.0, 0.0)),
++            T5,
++            Expected::Builds,
++        ),
++        extrude_run(
++            "rect-taper-block",
++            "draft",
++            class,
++            rectangle_profile(),
++            extrusion(ExtrudeEnd::Shape(block().0), T5),
++            Expected::Builds,
++        ),
++    ]
++}
++
++/// The runs of `RECT` on the top face of the box under it, along `Z` and along -`Z`.
++fn boundary_runs() -> Vec<Run> {
++    let under = make_box(
++        &plane((-10.0, -10.0, -20.0), (0.0, 0.0, 1.0), (1.0, 0.0, 0.0)),
++        100.0,
++        70.0,
++        20.0,
++    )
++    .expect("the box builds")
++    .shape;
++    let mut down = extrusion(ExtrudeEnd::Shape(under.clone()), 0.0);
++    down.direction = Vector::new(0.0, 0.0, -1.0);
++    vec![
++        extrude_run(
++            "box-top-up",
++            "split",
++            Class::ProfileOnBoundary,
++            rectangle_profile(),
++            extrusion(ExtrudeEnd::Shape(under), 0.0),
++            Expected::NotReached,
++        ),
++        extrude_run(
++            "box-top-down",
++            "split",
++            Class::ProfileOnBoundary,
++            rectangle_profile(),
++            down,
++            Expected::TargetKind,
++        ),
++    ]
++}
++
++/// The runs of the seams across the end, each on the target's frame and on the turned frame.
++fn seam_runs() -> Vec<Run> {
++    let mut runs = Vec::new();
++    for (input, profile, target) in [
++        ("seam-roll", rectangle_profile(), roll((0.0, 0.0, -1.0))),
++        ("seam-bore", square(), bore()),
++    ] {
++        for (variant, frame) in [
++            ("target-frame", CuttingFrame::Target),
++            ("turned-frame", CuttingFrame::Turned),
++        ] {
++            let mut run = face_run(
++                input,
++                variant,
++                Class::Seams,
++                profile.clone(),
++                &target,
++                0.0,
++                Expected::Builds,
++            );
++            if let Construction::Extrude(spec) = &mut run.construction {
++                spec.frame = frame;
++            }
++            runs.push(run);
++        }
++    }
++    runs
++}
++
++/// The runs of the revolutions, each by construction (a) and (b).
++fn revolve_runs() -> Vec<Run> {
++    let sixty = PI / 3.0;
++    let normal = (-sixty.sin(), sixty.cos(), 0.0);
++    let radial = (sixty.cos(), sixty.sin(), 0.0);
++    let wall = |offset: f64| {
++        let origin = (normal.0 * offset, normal.1 * offset, 20.0);
++        let wall =
++            make_box(&plane(origin, normal, radial), 30.0, 30.0, 10.0).expect("the wall builds");
++        face_of(&wall, PrimitiveFace::Bottom)
++    };
++    let coaxial = make_cylinder(
++        &plane((0.0, 0.0, -10.0), (0.0, 0.0, 1.0), (1.0, 0.0, 0.0)),
++        15.0,
++        30.0,
++    )
++    .expect("the cylinder builds");
++    let beyond = make_box(
++        &plane((30.0, -40.0, -10.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)),
++        80.0,
++        30.0,
++        10.0,
++    )
++    .expect("the box builds");
++    let post = make_cylinder(
++        &plane(
++            (15.0 * sixty.cos(), 15.0 * sixty.sin(), -10.0),
++            (0.0, 0.0, 1.0),
++            (1.0, 0.0, 0.0),
++        ),
++        8.0,
++        30.0,
++    )
++    .expect("the post builds");
++    let inputs = [
++        (
++            "ring-plane-60",
++            wall(0.0),
++            Expected::Builds,
++            Some(sixty),
++            Some(REVOLVE_BUDGET),
++        ),
++        ("ring-plane-1mm", wall(1.0), Expected::Builds, None, None),
++        (
++            "ring-coaxial-cylinder",
++            face_of(&coaxial, PrimitiveFace::Side),
++            Expected::CannotEnd,
++            None,
++            None,
++        ),
++        (
++            "ring-plane-never",
++            face_of(&beyond, PrimitiveFace::Bottom),
++            Expected::NotReached,
++            None,
++            None,
++        ),
++        (
++            "ring-post",
++            face_of(&post, PrimitiveFace::Side),
++            Expected::Builds,
++            None,
++            None,
++        ),
++    ];
++    let mut runs = Vec::new();
++    for (input, target, expected, plane_angle, budget) in inputs {
++        let spec = RevolveTo {
++            axis: z_axis(),
++            start: 0.0,
++            target: target.0.clone(),
++            face: target.1,
++            split_at_profile: true,
++        };
++        let mut variants = vec![
++            ("split", Construction::RevolveSplit(spec.clone()), budget),
++            (
++                "feature",
++                Construction::RevolveFeature(spec.clone()),
++                budget,
++            ),
++        ];
++        // Section 8.10's wording of (a), recorded once: the split at the cutting face alone.
++        if input == "ring-plane-60" {
++            let wording = RevolveTo {
++                split_at_profile: false,
++                ..spec.clone()
++            };
++            variants.push((
++                "cutting-face-only",
++                Construction::RevolveSplit(wording),
++                None,
++            ));
++        }
++        for (variant, construction, budget) in variants {
++            runs.push(Run {
++                input,
++                variant,
++                class: Class::Revolve,
++                profile: ring_profile(),
++                construction,
++                expected,
++                target: Some(target.clone()),
++                start: None,
++                volume: VolumeCheck::None,
++                plane_angle,
++                budget,
++            });
++        }
++    }
++    runs
++}
++
++/// Every run of the spike, class by class.
++pub fn runs() -> Vec<Run> {
++    [
++        cone_runs(),
++        start_runs(),
++        steep_runs(),
++        region_runs(),
++        curve_runs(),
++        taper_runs(),
++        boundary_runs(),
++        seam_runs(),
++        revolve_runs(),
++    ]
++    .concat()
++}
++
++/// The runs of one input.
++pub fn runs_of(input: &str) -> Vec<Run> {
++    runs()
++        .into_iter()
++        .filter(|run| run.input == input)
++        .collect()
++}
++
++/// The number of solids of a shape, for the record.
++pub fn solids(shape: &Shape) -> u32 {
++    shape.count(SubShapeKind::Solid)
++}
+diff --git a/crates/partsmith-occt-sys/tests/integration.rs b/crates/partsmith-occt-sys/tests/integration.rs
+index fd98155..4870460 100644
+--- a/crates/partsmith-occt-sys/tests/integration.rs
++++ b/crates/partsmith-occt-sys/tests/integration.rs
+@@ -8,6 +8,8 @@ mod blends;
+ mod booleans;
+ mod determinism_and_concurrency;
+ mod exchange;
++mod extents_follow_up;
++mod extents_follow_up_inputs;
+ mod interrupts;
+ mod primitives_and_queries;
+ mod profiles_and_sweeps;
+diff --git a/crates/partsmith-wasm/Cargo.toml b/crates/partsmith-wasm/Cargo.toml
+index 4e7f5cb..2afa37b 100644
+--- a/crates/partsmith-wasm/Cargo.toml
++++ b/crates/partsmith-wasm/Cargo.toml
+@@ -30,6 +30,8 @@ harness = false
+ 
+ [dependencies]
+ partsmith-engine.workspace = true
++# The extents-follow-up spike's calls in `main` (kernel spec section 8.1 item 2).
++partsmith-occt-sys.workspace = true
+ 
+ [dev-dependencies]
+ partsmith-budgets.workspace = true
+diff --git a/crates/partsmith-wasm/src/main.rs b/crates/partsmith-wasm/src/main.rs
+index fa319e9..3975f40 100644
+--- a/crates/partsmith-wasm/src/main.rs
++++ b/crates/partsmith-wasm/src/main.rs
+@@ -1,6 +1,123 @@
+ //! The web core module `partsmith_core`: an Emscripten executable whose runtime stays alive after `main` returns, so JavaScript can call `ps_alloc`, `ps_free` and `ps_call` (protocol.md section 2.10, ADR 0009).
+ 
++use std::hint::black_box;
++
++use partsmith_occt_sys::{
++    Axis, ConeRange, CuttingFrame, ExtrudeEnd, ExtrudeTo, Interrupt, PlanarCurve, PlanarLoop,
++    PlanarRegion, Plane, Point, Point2, PrimitiveFace, RevolveTo, TaggedCurve, Vector,
++    ellipse_profile, extrude_to, make_box, make_profile, revolve_feature, revolve_split,
++    spline_region_profile, surface_distance,
++};
++
+ fn main() {
+     // Creating the session here pays its setup cost while the module is instantiated. Calling into the library also keeps it, and with it the three exports, in the link.
+     partsmith_wasm::initialize_session();
++    keep_extents_follow_up_spike();
++}
++
++/// The square 2 mm across with its lower left corner at (`left`, 0) in plane coordinates, its lines tagged 1 to 4 counterclockwise.
++fn square(left: f64) -> PlanarRegion {
++    let corners = [
++        (left, 0.0),
++        (left + 2.0, 0.0),
++        (left + 2.0, 2.0),
++        (left, 2.0),
++    ];
++    let curves = (0..corners.len())
++        .map(|corner| {
++            let (x, y) = corners[corner];
++            let (next_x, next_y) = corners[(corner + 1) % corners.len()];
++            TaggedCurve {
++                tag: u32::try_from(corner + 1).expect("four sides"),
++                curve: PlanarCurve::Line {
++                    start: Point2 { x, y },
++                    end: Point2 {
++                        x: next_x,
++                        y: next_y,
++                    },
++                },
++            }
++        })
++        .collect();
++    PlanarRegion {
++        outer: PlanarLoop { curves },
++        holes: Vec::new(),
++    }
++}
++
++/// Calls the extents-follow-up spike's functions on a small input so the linker keeps their code for the size measurement (kernel spec section 8.1 items 2 and 4): `extrude_to` tapered up to a face, each revolution up to a face, `surface_distance` once on each result that builds, and the two profiles of curves.
++fn keep_extents_follow_up_spike() {
++    let (Ok(flat), Ok(upright)) = (
++        make_profile(&Plane::XY, &[square(0.0)]),
++        make_profile(&Plane::XZ, &[square(1.0)]),
++    ) else {
++        return;
++    };
++    let placement = Plane {
++        origin: Point::new(-1.0, -1.0, 3.0),
++        ..Plane::XY
++    };
++    let Ok(block) = make_box(&placement, 4.0, 4.0, 1.0) else {
++        return;
++    };
++    let Some(bottom) = block
++        .faces
++        .iter()
++        .position(|face| *face == PrimitiveFace::Bottom)
++        .and_then(|position| u32::try_from(position + 1).ok())
++    else {
++        return;
++    };
++    let tapered = ExtrudeTo {
++        direction: Vector::new(0.0, 0.0, 1.0),
++        start: 0.0,
++        end: ExtrudeEnd::Face {
++            shape: block.shape.clone(),
++            face: bottom,
++        },
++        taper: 5.0_f64.to_radians(),
++        start_face: None,
++        frame: CuttingFrame::Turned,
++        cone_range: ConeRange::Projected,
++        closing_check: true,
++    };
++    let revolution = RevolveTo {
++        axis: Axis {
++            origin: Point::new(0.0, 0.0, 0.0),
++            direction: Vector::new(0.0, 0.0, 1.0),
++        },
++        start: 0.0,
++        target: block.shape.clone(),
++        face: bottom,
++        split_at_profile: true,
++    };
++    let interrupt = Interrupt::new();
++    let results = [
++        extrude_to(&flat, &tapered, &interrupt),
++        revolve_split(&upright, &revolution, &interrupt),
++        revolve_feature(&upright, &revolution, &interrupt),
++    ];
++    for result in results {
++        if let Ok(result) = black_box(result) {
++            let _ = black_box(surface_distance(&result.shape, 1, &block.shape, bottom));
++        }
++    }
++    let origin = Point2 { x: 0.0, y: 0.0 };
++    let _ = black_box(ellipse_profile(
++        &Plane::XY,
++        origin,
++        Point2 { x: 2.0, y: 0.0 },
++        1.0,
++        1,
++    ));
++    let poles = [origin, Point2 { x: 1.0, y: 2.0 }, Point2 { x: 2.0, y: 0.0 }];
++    let _ = black_box(spline_region_profile(
++        &Plane::XY,
++        &poles,
++        &[0.0, 1.0],
++        &[3, 3],
++        2,
++        1,
++        2,
++    ));
+ }

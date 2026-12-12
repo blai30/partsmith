@@ -1,0 +1,4841 @@
+{
+ "spike": "thread-ends",
+ "section": "kernel.md 8.9",
+ "date": "2026-12-12",
+ "branch": "spike/kernel-thread-ends",
+ "base": "2a8c069",
+ "first_commit": "288b01f",
+ "first_commit_source": "fbd7d46 (spike/kernel-helix-thread), taken from 2825d0e",
+ "spike_commit": "968ef90",
+ "last_commit": "8298b0e",
+ "patch": {
+  "path": "docs/design/spikes/thread-ends.patch",
+  "range": "git diff 2a8c069 8298b0e",
+  "bytes": 157371,
+  "files": 19,
+  "lines_added": 3721,
+  "lines_removed": 13,
+  "header": "section 8.1 item 1's header lines; bytes, files and lines count the diff alone",
+  "tree": "3b554a0"
+ },
+ "machine": {
+  "cpu": "Intel Xeon @ 2.30GHz",
+  "cores": 4,
+  "kernel": "6.18.44-fc-v1607",
+  "memory_bytes": 16868585472,
+  "load_before_timed_sets": "0.55 to 0.59 (1-minute)"
+ },
+ "toolchain": {
+  "rustc": "rustc 1.97.0 (2d8144b78 2026-07-07)",
+  "emcc": "4.0.15 (09f52557f0d48b65b8c724853ed8f4e8bf80e669)",
+  "node": "v22.23.4",
+  "occt": "7.9.3"
+ },
+ "interpretations": [
+  "Internal (b) tooth: the material between two of section 8.2's internal grooves, P/4 at the crest, 7P/8 at the root. The annulus runs from the bore's wall to the root. Section 8.9 says 'between the major and the minor diameter'; read literally (from the internal tooth crest 3.5234 mm for M8) it leaves a sleeve 0.12 mm thick from the 3.4 mm bore that hides the thread. The two readings differ on 5 of the 6 internal inputs; on the cap, whose bore lies at the tooth crest, they agree. The new ADR must state the annulus from the bore's wall to the root.",
+  "Plate thread 4 mm (z 2 to 6) in bores 5 mm deep, so the groove's run-out stays in the bore.",
+  "Blind M8 bore cut from z -1 to 15, thread 0 to 12; cap bore at the internal tooth crest radius 14.117468245269452 from -1 to 12, cap 14 high; counterbore block 24 x 24 x 20 with the bore through below the floor at 12.",
+  "Left hand: section 3.4.14 item 2's decreasing-u layout and the attempt of frames with their y axis reversed (lines along increasing u).",
+  "Mirrored frame inside (b): it changes only the cylinder's gp_Ax3 to an indirect one. That is Geom_ElementarySurface::UReverse (its source is pos.YReverse()), and gp_Ax3 and Geom_ElementarySurface document indirect frames. The loft, the division, the lines on the parameter plane (u increasing, slope pitch / 2 pi), the profile and the booleans are section 8.2's. The helix is the exact left-hand helix (7.5e-8 mm against the analytic helix with turning -1). If reviewers rule it out, (b) also fails the left-hand input: section 8.9's third Decision case applies to that input (an ADR lists it, features/thread.md offers the cosmetic thread), and (b) still passes every right-hand input.",
+  "Later booleans: section 8.2's slot cut, then each box fused to the slot's result: the mouth box (0.5 mm along the axis outside the mouth, 0.5 mm across, at the groove's angle, over the thread's radial reach), and for (b) section 8.2's end box (0.5 mm along the turn past the first copy's tooth end, against the turn for the left hand; from half a depth inside the tooth's inner side to half a depth outside its outer side; P/16 beyond the end face's axial reach at each side), touching the tooth's end face from outside the material. The mouth box tests (a)'s opening; for (b), whose tooth ends P/4 inside the mouth, it touches only the part's plain end face, so the end box is the later boolean that touches (b)'s thread."
+ ],
+ "rows": [
+  {
+   "input": "external M8x1.25",
+   "variant": "a",
+   "test": "external_m8_a",
+   "node_verdict": "the module aborts after 39.8 s (Aborted(), RuntimeError: unreachable; peak resident memory 4,309,696 kB)",
+   "times": {
+    "native": {
+     "set_medians_ms": [
+      21137.0
+     ],
+     "median_ms": 21137.0,
+     "loads": [
+      "0.58"
+     ],
+     "error": "Partsmith's geometry kernel could not build the thread. A coarser pitch or a shorter thread may work.",
+     "errors_per_set": [
+      5
+     ],
+     "single_set": true,
+     "process": "thread-ends external M8x1.25 a"
+    },
+    "node": {
+     "set_medians_ms": [],
+     "median_ms": null,
+     "error": "not run under Node: its groove is wider than its pitch, which aborts the module; the Node test aborts after 39.8 s"
+    }
+   },
+   "verdict": "fails: Standard_OutOfMemory: Standard_MMgrRaw::Allocate(): malloc failed",
+   "native_parity_lines": {
+    "external M8x1.25 a result": "failed",
+    "external M8x1.25 a loft alone": "faces=74 edges=148 vertices=76 volume=296.38001463152415 area=1527.520251393829 min=[-4.000000102629248, -4.000000102629251, -1.9123451538379252] max=[4.000000100295091, 4.000000100295062, 21.912345153837933]"
+   },
+   "measurements": {
+    "test": "external_m8_a",
+    "steps": {},
+    "openings": [],
+    "sealed": [],
+    "key": "external M8x1.25 a",
+    "widest_side": 1.3246901076758504,
+    "pitch": 1.25,
+    "overlap": 0.07469010767585038,
+    "verdict": "fails: the construction failed: Failed thread failed: Standard_OutOfMemory: Standard_MMgrRaw::Allocate(): malloc failed",
+    "failures": [
+     "failed: Failed thread failed: Standard_OutOfMemory: Standard_MMgrRaw::Allocate(): malloc failed",
+     "loft alone validity AsBuilt, open mesh edges Ok(0)"
+    ]
+   },
+   "parity_comparison": "0 lines (the Node test aborts the module)",
+   "native_test_seconds_at_8298b0e": 23.46,
+   "node_test_seconds_at_8298b0e": 39.84,
+   "node_peak_resident_kilobytes": 4309696
+  },
+  {
+   "input": "external M8x1.25",
+   "variant": "b",
+   "test": "external_m8_b",
+   "node_verdict": "passes",
+   "parity": "7 lines, worst 1.29e-15, holds",
+   "times": {
+    "native": {
+     "set_medians_ms": [
+      347.621,
+      365.484,
+      375.839
+     ],
+     "median_ms": 365.484,
+     "loads": [
+      "0.56",
+      "0.55",
+      "0.57"
+     ],
+     "polls": 8528,
+     "first_ms": 0.001224,
+     "first_most_ms": 0.001902,
+     "longest_ms": 13.2,
+     "longest_most_ms": 17.0,
+     "last_ms": 8.753,
+     "last_most_ms": 13.12,
+     "unpolled_ms": 13.2,
+     "unpolled_most_ms": 17.0,
+     "outside_ms": 0.303358,
+     "outside_most_ms": 0.408206,
+     "check_set_4": {
+      "median_ms": 363.757,
+      "load": "0.59",
+      "against_median_percent": -0.5,
+      "polls": 8528,
+      "unpolled_ms": 13.236,
+      "unpolled_most_ms": 15.7
+     }
+    },
+    "node": {
+     "set_medians_ms": [
+      817.469,
+      740.324,
+      775.113
+     ],
+     "median_ms": 775.113,
+     "loads": [
+      "0.56",
+      "0.55",
+      "0.55"
+     ],
+     "polls": 8528,
+     "first_ms": 0.001571,
+     "first_most_ms": 0.24092,
+     "longest_ms": 27.94,
+     "longest_most_ms": 57.761,
+     "last_ms": 15.288,
+     "last_most_ms": 31.943,
+     "unpolled_ms": 27.94,
+     "unpolled_most_ms": 57.761,
+     "outside_ms": 0.463976,
+     "outside_most_ms": 1.688,
+     "check_set_4": {
+      "median_ms": 737.949,
+      "load": "0.55",
+      "against_median_percent": -4.8,
+      "polls": 8528,
+      "unpolled_ms": 27.843,
+      "unpolled_most_ms": 40.144
+     }
+    }
+   },
+   "verdict": "passes",
+   "native_parity_lines": {
+    "external M8x1.25 b loft": "faces=62 edges=124 vertices=64 volume=115.94359369875279 area=829.0489378686062 min=[-3.8000001002803034, -3.8000001024977856, 0.3124999] max=[3.800000102497789, 3.8000001002803265, 19.6875001]",
+    "external M8x1.25 b result": "faces=64 edges=158 vertices=96 volume=728.9146800741204 area=740.0920490904283 min=[-3.8000001002803034, -3.8000001024977856, -1e-7] max=[3.800000102497789, 3.8000001002803265, 20.0000001]",
+    "external M8x1.25 b step 0": "faces=3 edges=3 vertices=2 volume=612.9710863753679 area=453.79734678470635 min=[-3.1234176532934073, -3.1234176532934073, 0.0] max=[3.1234176532934073, 3.1234176532934073, 20.0]",
+    "external M8x1.25 b step 1": "faces=64 edges=158 vertices=96 volume=728.9146800741204 area=740.0920490904283 min=[-3.8000001002803034, -3.8000001024977856, -1e-7] max=[3.800000102497789, 3.8000001002803265, 20.0000001]",
+    "external M8x1.25 b slot": "faces=113 edges=317 vertices=206 volume=595.2519151258527 area=807.4034150323698 min=[-3.8000001002803034, -3.8000001024977825, -1e-7] max=[3.800000102497791, 3.8000001002803194, 20.0000001]",
+    "external M8x1.25 b box": "faces=119 edges=333 vertices=216 volume=595.6402064352205 area=810.6747914800898 min=[-3.8000001002803034, -3.8000001024977825, -1e-7] max=[3.800000102497791, 3.8000001002803194, 20.5]",
+    "external M8x1.25 b end box": "faces=117 edges=329 vertices=214 volume=595.8142478411121 area=809.9533974678077 min=[-3.8000001002803034, -3.8000001024977825, -1e-7] max=[3.800000102497791, 3.8000001002803194, 20.0000001]"
+   },
+   "measurements": {
+    "test": "external_m8_b",
+    "steps": {
+     "0": {
+      "validity": "AsBuilt",
+      "solids": 1,
+      "volume": 612.9710863753679,
+      "expected": 612.971086375368,
+      "gap": 1.855e-16,
+      "target_faces_kept": 2,
+      "tool_faces_kept": 1
+     },
+     "1": {
+      "validity": "AsBuilt",
+      "solids": 1,
+      "volume": 728.9146800741204,
+      "expected": 728.9146800741207,
+      "gap": 4.679e-16,
+      "target_faces_kept": 3,
+      "tool_faces_kept": 47
+     }
+    },
+    "openings": [
+     {
+      "height": 0.0,
+      "about": [
+       0.0,
+       0.0
+      ],
+      "opens": "Some(false)"
+     },
+     {
+      "height": 20.0,
+      "about": [
+       0.0,
+       0.0
+      ],
+      "opens": "Some(false)"
+     }
+    ],
+    "sealed": [],
+    "key": "external M8x1.25 b",
+    "widest_side": 0.9375,
+    "pitch": 1.25,
+    "overlap": 0.0,
+    "spec": "inner radius 3.1234176532934073 depth 0.6765823467065926 inner width 0.9375 outer width 0.15625 start 0.3125 turns 14.75 phase 2.356194490192344",
+    "loft_validity": "AsBuilt",
+    "loft_open_mesh_edges": "Ok(0)",
+    "result_open_mesh_edges": "Ok(0)",
+    "crest": {
+     "radius": 3.8,
+     "edges": 30,
+     "deviation": 1.66e-08
+    },
+    "root": {
+     "radius": 3.1234176532934073,
+     "edges": 60,
+     "deviation": 7.527e-08
+    },
+    "slot": {
+     "validity": "Ok(AsBuilt)",
+     "open_mesh_edges": "Some(Ok(0))"
+    },
+    "box": {
+     "validity": "Ok(AsBuilt)",
+     "open_mesh_edges": "Some(Ok(0))"
+    },
+    "slot_solids": 1,
+    "box_solids": 1,
+    "end_box": {
+     "validity": "Ok(AsBuilt)",
+     "open_mesh_edges": "Some(Ok(0))"
+    },
+    "end_box_solids": 1,
+    "end_face_images": {
+     "in_slot_result": 1,
+     "deleted_by_end_box_fuse": 1
+    },
+    "test_polls": {
+     "count": 8528,
+     "first": "851.000ns",
+     "longest": "16.191ms",
+     "last": "8.882ms",
+     "total": "368.001ms"
+    },
+    "verdict": "passes",
+    "history": {
+     "Edge EndEdge by GeneratedFromVertex, Modified": 1,
+     "Edge EndEdge by GeneratedFromVertex, Modified + Ruling by GeneratedFromVertex, Modified": 1,
+     "Edge EndEdge by Section, Modified": 2,
+     "Edge InnerLower by Section, Modified": 30,
+     "Edge InnerUpper by Section, Modified": 30,
+     "Edge OuterLower by Section, Modified": 15,
+     "Edge OuterUpper by Section, Modified": 15,
+     "Edge Ruling by GeneratedFromVertex, Modified": 27,
+     "Edge StartEdge by GeneratedFromVertex, Modified": 2,
+     "Edge StartEdge by Section, Modified": 2,
+     "Edge annulus Edge, Modified, Modified": 18,
+     "Edge tool Edge without a role, Modified": 15,
+     "Face EndFace by GeneratedFace, Modified": 1,
+     "Face LowerFlank by GeneratedFace, Modified": 15,
+     "Face OuterFace by LastShape, Modified": 15,
+     "Face StartFace by GeneratedFace, Modified": 1,
+     "Face UpperFlank by GeneratedFace, Modified": 15,
+     "Face annulus Face, Modified, Modified": 15,
+     "Face base Face, Modified, Modified": 2,
+     "Vertex EndVertex by Section, Modified": 4,
+     "Vertex InnerLower by Section, Generated + annulus Edge, Modified, Generated": 15,
+     "Vertex InnerUpper by Section, Generated + annulus Edge, Modified, Generated": 15,
+     "Vertex RulingVertex by Section, Modified": 56,
+     "Vertex StartVertex by Section, Modified": 4,
+     "Vertex annulus Vertex, Modified, Modified": 2
+    },
+    "history_by_last_step": {
+     "Edge": {
+      "modified": 158
+     },
+     "Face": {
+      "modified": 64
+     },
+     "Vertex": {
+      "modified": 66,
+      "generated": 30
+     }
+    }
+   },
+   "parity_comparison": "7 lines, worst 1.29e-15, holds",
+   "native_test_seconds_at_8298b0e": 2.67,
+   "node_test_seconds_at_8298b0e": 5.72
+  },
+  {
+   "input": "external M3x0.5",
+   "variant": "a",
+   "test": "external_m3_a",
+   "node_verdict": "the module aborts after 41.9 s (Aborted(), RuntimeError: unreachable; peak resident memory 4,313,844 kB)",
+   "times": {
+    "native": {
+     "set_medians_ms": [
+      22431.0
+     ],
+     "median_ms": 22431.0,
+     "loads": [
+      "0.57"
+     ],
+     "error": "Partsmith's geometry kernel could not build the thread. A coarser pitch or a shorter thread may work.",
+     "errors_per_set": [
+      5
+     ],
+     "single_set": true,
+     "process": "thread-ends external M3x0.5 a"
+    },
+    "node": {
+     "set_medians_ms": [],
+     "median_ms": null,
+     "error": "not run under Node: its groove is wider than its pitch, which aborts the module; the Node test aborts after 41.9 s"
+    }
+   },
+   "verdict": "fails: Standard_OutOfMemory: Standard_MMgrRaw::Allocate(): malloc failed",
+   "native_parity_lines": {
+    "external M3x0.5 a result": "failed",
+    "external M3x0.5 a loft alone": "faces=170 edges=340 vertices=172 volume=64.95989666520904 area=662.2068430055302 min=[-1.500000114477611, -1.500000114477611, -0.8342201538379249] max=[1.5000001113366193, 1.5000001113366108, 20.834220153837947]"
+   },
+   "measurements": {
+    "test": "external_m3_a",
+    "steps": {},
+    "openings": [],
+    "sealed": [],
+    "key": "external M3x0.5 a",
+    "widest_side": 0.66844010767585,
+    "pitch": 0.5,
+    "overlap": 0.16844010767585005,
+    "verdict": "fails: the construction failed: Failed thread failed: Standard_OutOfMemory: Standard_MMgrRaw::Allocate(): malloc failed",
+    "failures": [
+     "failed: Failed thread failed: Standard_OutOfMemory: Standard_MMgrRaw::Allocate(): malloc failed",
+     "loft alone validity AsBuilt, open mesh edges Ok(0)"
+    ]
+   },
+   "parity_comparison": "0 lines (the Node test aborts the module)",
+   "native_test_seconds_at_8298b0e": 25.51,
+   "node_test_seconds_at_8298b0e": 41.91,
+   "node_peak_resident_kilobytes": 4313844
+  },
+  {
+   "input": "external M3x0.5",
+   "variant": "b",
+   "test": "external_m3_b",
+   "node_verdict": "passes",
+   "parity": "7 lines, worst 8.37e-15, holds",
+   "times": {
+    "native": {
+     "set_medians_ms": [
+      852.456,
+      874.3,
+      884.772
+     ],
+     "median_ms": 874.3,
+     "loads": [
+      "0.56",
+      "0.55",
+      "0.57"
+     ],
+     "polls": 28280,
+     "first_ms": 0.002107,
+     "first_most_ms": 0.002377,
+     "longest_ms": 40.202,
+     "longest_most_ms": 58.409,
+     "last_ms": 24.267,
+     "last_most_ms": 42.106,
+     "unpolled_ms": 40.484,
+     "unpolled_most_ms": 58.409,
+     "outside_ms": 0.878663,
+     "outside_most_ms": 1.704,
+     "check_set_4": {
+      "median_ms": 842.056,
+      "load": "0.59",
+      "against_median_percent": -3.7,
+      "polls": 28280,
+      "unpolled_ms": 40.071,
+      "unpolled_most_ms": 43.201
+     }
+    },
+    "node": {
+     "set_medians_ms": [
+      1822.0,
+      1765.0,
+      2073.0
+     ],
+     "median_ms": 1822.0,
+     "loads": [
+      "0.56",
+      "0.55",
+      "0.55"
+     ],
+     "polls": 28280,
+     "first_ms": 0.002121,
+     "first_most_ms": 0.00306,
+     "longest_ms": 75.179,
+     "longest_most_ms": 121.03,
+     "last_ms": 39.175,
+     "last_most_ms": 50.071,
+     "unpolled_ms": 75.179,
+     "unpolled_most_ms": 121.03,
+     "outside_ms": 1.191,
+     "outside_most_ms": 1.396,
+     "check_set_4": {
+      "median_ms": 1778.0,
+      "load": "0.55",
+      "against_median_percent": -2.4,
+      "polls": 28280,
+      "unpolled_ms": 71.948,
+      "unpolled_most_ms": 80.115
+     }
+    }
+   },
+   "verdict": "passes",
+   "native_parity_lines": {
+    "external M3x0.5 b loft": "faces=158 edges=316 vertices=160 volume=16.323195527338893 area=291.4267713803267 min=[-1.3000001098250615, -1.3000001125472573, 0.1249999] max=[1.3000001125472553, 1.3000001098250686, 19.8750001]",
+    "external M3x0.5 b result": "faces=160 edges=398 vertices=240 volume=82.8996100791219 area=239.47084537751928 min=[-1.3000001098250615, -1.3000001125472573, -1e-7] max=[1.3000001125472553, 1.3000001098250686, 20.0000001]",
+    "external M3x0.5 b step 0": "faces=3 edges=3 vertices=2 volume=66.57641455178289 area=136.01172136245597 min=[-1.029367061317363, -1.029367061317363, 0.0] max=[1.029367061317363, 1.029367061317363, 20.0]",
+    "external M3x0.5 b step 1": "faces=160 edges=398 vertices=240 volume=82.8996100791219 area=239.47084537751928 min=[-1.3000001098250615, -1.3000001125472573, -1e-7] max=[1.3000001125472553, 1.3000001098250686, 20.0000001]",
+    "external M3x0.5 b slot": "faces=243 edges=685 vertices=444 volume=44.12198454551302 area=181.43750498573408 min=[-1.3000001098250613, -1.3000001125472573, -1e-7] max=[1.3000001125472553, 1.3000001098250686, 20.0000001]",
+    "external M3x0.5 b box": "faces=249 edges=701 vertices=454 volume=44.30730083382499 area=183.294931234557 min=[-1.3000001098250613, -1.3000001125472573, -1e-7] max=[1.3331200601539315, 1.3331200601539206, 20.5]",
+    "external M3x0.5 b end box": "faces=247 edges=697 vertices=452 volume=44.21998369662163 area=182.1693331652371 min=[-1.3000001098250613, -1.3000001125472573, -1e-7] max=[1.3000001125472553, 1.3684753992132408, 20.0000001]"
+   },
+   "measurements": {
+    "test": "external_m3_b",
+    "steps": {
+     "0": {
+      "validity": "AsBuilt",
+      "solids": 1,
+      "volume": 66.57641455178289,
+      "expected": 66.5764145517829,
+      "gap": 2.135e-16,
+      "target_faces_kept": 2,
+      "tool_faces_kept": 1
+     },
+     "1": {
+      "validity": "AsBuilt",
+      "solids": 1,
+      "volume": 82.8996100791219,
+      "expected": 82.89961007912179,
+      "gap": 1.371e-15,
+      "target_faces_kept": 3,
+      "tool_faces_kept": 119
+     }
+    },
+    "openings": [
+     {
+      "height": 0.0,
+      "about": [
+       0.0,
+       0.0
+      ],
+      "opens": "Some(false)"
+     },
+     {
+      "height": 20.0,
+      "about": [
+       0.0,
+       0.0
+      ],
+      "opens": "Some(false)"
+     }
+    ],
+    "sealed": [],
+    "key": "external M3x0.5 b",
+    "widest_side": 0.375,
+    "pitch": 0.5,
+    "overlap": 0.0,
+    "spec": "inner radius 1.029367061317363 depth 0.27063293868263705 inner width 0.375 outer width 0.0625 start 0.125 turns 38.75 phase 2.356194490192344",
+    "loft_validity": "AsBuilt",
+    "loft_open_mesh_edges": "Ok(0)",
+    "result_open_mesh_edges": "Ok(0)",
+    "crest": {
+     "radius": 1.3,
+     "edges": 78,
+     "deviation": 4.067e-08
+    },
+    "root": {
+     "radius": 1.029367061317363,
+     "edges": 156,
+     "deviation": 3.487e-08
+    },
+    "slot": {
+     "validity": "Ok(AsBuilt)",
+     "open_mesh_edges": "Some(Ok(0))"
+    },
+    "box": {
+     "validity": "Ok(AsBuilt)",
+     "open_mesh_edges": "Some(Ok(0))"
+    },
+    "slot_solids": 1,
+    "box_solids": 1,
+    "end_box": {
+     "validity": "Ok(AsBuilt)",
+     "open_mesh_edges": "Some(Ok(0))"
+    },
+    "end_box_solids": 1,
+    "end_face_images": {
+     "in_slot_result": 1,
+     "deleted_by_end_box_fuse": 1
+    },
+    "test_polls": {
+     "count": 28280,
+     "first": "949.000ns",
+     "longest": "46.720ms",
+     "last": "24.433ms",
+     "total": "901.502ms"
+    },
+    "verdict": "passes",
+    "history": {
+     "Edge EndEdge by GeneratedFromVertex, Modified": 1,
+     "Edge EndEdge by GeneratedFromVertex, Modified + Ruling by GeneratedFromVertex, Modified": 1,
+     "Edge EndEdge by Section, Modified": 2,
+     "Edge InnerLower by Section, Modified": 78,
+     "Edge InnerUpper by Section, Modified": 78,
+     "Edge OuterLower by Section, Modified": 39,
+     "Edge OuterUpper by Section, Modified": 39,
+     "Edge Ruling by GeneratedFromVertex, Modified": 75,
+     "Edge StartEdge by GeneratedFromVertex, Modified": 2,
+     "Edge StartEdge by Section, Modified": 2,
+     "Edge annulus Edge, Modified, Modified": 42,
+     "Edge tool Edge without a role, Modified": 39,
+     "Face EndFace by GeneratedFace, Modified": 1,
+     "Face LowerFlank by GeneratedFace, Modified": 39,
+     "Face OuterFace by LastShape, Modified": 39,
+     "Face StartFace by GeneratedFace, Modified": 1,
+     "Face UpperFlank by GeneratedFace, Modified": 39,
+     "Face annulus Face, Modified, Modified": 39,
+     "Face base Face, Modified, Modified": 2,
+     "Vertex EndVertex by Section, Modified": 4,
+     "Vertex InnerLower by Section, Generated + annulus Edge, Modified, Generated": 39,
+     "Vertex InnerUpper by Section, Generated + annulus Edge, Modified, Generated": 39,
+     "Vertex RulingVertex by Section, Modified": 152,
+     "Vertex StartVertex by Section, Modified": 4,
+     "Vertex annulus Vertex, Modified, Modified": 2
+    },
+    "history_by_last_step": {
+     "Edge": {
+      "modified": 398
+     },
+     "Face": {
+      "modified": 160
+     },
+     "Vertex": {
+      "modified": 162,
+      "generated": 78
+     }
+    }
+   },
+   "parity_comparison": "7 lines, worst 8.37e-15, holds",
+   "native_test_seconds_at_8298b0e": 6.25,
+   "node_test_seconds_at_8298b0e": 13.28
+  },
+  {
+   "input": "external 1/4-20UNC",
+   "variant": "a",
+   "test": "external_unc_a",
+   "node_verdict": "the module aborts after 34.9 s (Aborted(), RuntimeError: unreachable; peak resident memory 4,321,216 kB)",
+   "times": {
+    "native": {
+     "set_medians_ms": [
+      22109.0
+     ],
+     "median_ms": 22109.0,
+     "loads": [
+      "0.59"
+     ],
+     "error": "Partsmith's geometry kernel could not build the thread. A coarser pitch or a shorter thread may work.",
+     "errors_per_set": [
+      5
+     ],
+     "single_set": true,
+     "process": "thread-ends external 1/4-20UNC a"
+    },
+    "node": {
+     "set_medians_ms": [],
+     "median_ms": null,
+     "error": "not run under Node: its groove is wider than its pitch, which aborts the module; the Node test aborts after 34.9 s"
+    }
+   },
+   "verdict": "fails: Standard_OutOfMemory: Standard_MMgrRaw::Allocate(): malloc failed",
+   "native_parity_lines": {
+    "external 1/4-20UNC a result": "failed",
+    "external 1/4-20UNC a loft alone": "faces=74 edges=148 vertices=76 volume=231.7934482043314 area=1183.1677959302242 min=[-3.1750001263525123, -3.175000129781321, -1.9410951538379253] max=[3.175000131422319, 3.175000121583804, 21.941095153837963]"
+   },
+   "measurements": {
+    "test": "external_unc_a",
+    "steps": {},
+    "openings": [],
+    "sealed": [],
+    "key": "external 1/4-20UNC a",
+    "widest_side": 1.3421901076758505,
+    "pitch": 1.27,
+    "overlap": 0.07219010767585043,
+    "verdict": "fails: the construction failed: Failed thread failed: Standard_OutOfMemory: Standard_MMgrRaw::Allocate(): malloc failed",
+    "failures": [
+     "failed: Failed thread failed: Standard_OutOfMemory: Standard_MMgrRaw::Allocate(): malloc failed",
+     "loft alone validity AsBuilt, open mesh edges Ok(0)"
+    ]
+   },
+   "parity_comparison": "0 lines (the Node test aborts the module)",
+   "native_test_seconds_at_8298b0e": 23.11,
+   "node_test_seconds_at_8298b0e": 34.91,
+   "node_peak_resident_kilobytes": 4321216
+  },
+  {
+   "input": "external 1/4-20UNC",
+   "variant": "b",
+   "test": "external_unc_b",
+   "node_verdict": "passes",
+   "parity": "7 lines, worst 7.15e-15, holds",
+   "times": {
+    "native": {
+     "set_medians_ms": [
+      328.265,
+      332.88,
+      369.497
+     ],
+     "median_ms": 332.88,
+     "loads": [
+      "0.56",
+      "0.55",
+      "0.57"
+     ],
+     "polls": 8526,
+     "first_ms": 0.00151,
+     "first_most_ms": 0.002698,
+     "longest_ms": 12.024,
+     "longest_most_ms": 16.333,
+     "last_ms": 8.544,
+     "last_most_ms": 22.702,
+     "unpolled_ms": 12.024,
+     "unpolled_most_ms": 22.702,
+     "outside_ms": 0.347265,
+     "outside_most_ms": 0.55426,
+     "check_set_4": {
+      "median_ms": 332.482,
+      "load": "0.59",
+      "against_median_percent": -0.1,
+      "polls": 8526,
+      "unpolled_ms": 11.51,
+      "unpolled_most_ms": 12.05
+     }
+    },
+    "node": {
+     "set_medians_ms": [
+      930.826,
+      672.841,
+      658.561
+     ],
+     "median_ms": 672.841,
+     "loads": [
+      "0.56",
+      "0.55",
+      "0.55"
+     ],
+     "polls": 8526,
+     "first_ms": 0.001662,
+     "first_most_ms": 0.003177,
+     "longest_ms": 25.806,
+     "longest_most_ms": 41.872,
+     "last_ms": 13.845,
+     "last_most_ms": 21.733,
+     "unpolled_ms": 25.806,
+     "unpolled_most_ms": 41.872,
+     "outside_ms": 0.458843,
+     "outside_most_ms": 0.661076,
+     "check_set_4": {
+      "median_ms": 673.139,
+      "load": "0.55",
+      "against_median_percent": 0.0,
+      "polls": 8526,
+      "unpolled_ms": 25.318,
+      "unpolled_most_ms": 25.972
+     }
+    }
+   },
+   "verdict": "passes",
+   "native_parity_lines": {
+    "external 1/4-20UNC b loft": "faces=62 edges=124 vertices=64 volume=88.70203171293161 area=623.6343877601502 min=[-2.975000120224179, -2.9750001246925115, 0.3174998999999999] max=[2.975000127905332, 2.975000129442954, 19.682500100000013]",
+    "external 1/4-20UNC b result": "faces=64 edges=158 vertices=96 volume=417.50606336294135 area=547.0077045011852 min=[-2.975000120224179, -2.9750001246925115, -1e-7] max=[2.975000127905332, 2.975000129442954, 20.0000001]",
+    "external 1/4-20UNC b step 0": "faces=3 edges=3 vertices=2 volume=328.80403165000973 area=320.3477342205317 min=[-2.2875923357461017, -2.2875923357461017, 0.0] max=[2.2875923357461017, 2.2875923357461017, 20.0]",
+    "external 1/4-20UNC b step 1": "faces=64 edges=158 vertices=96 volume=417.50606336294135 area=547.0077045011852 min=[-2.975000120224179, -2.9750001246925115, -1e-7] max=[2.975000127905332, 2.975000129442954, 20.0000001]",
+    "external 1/4-20UNC b slot": "faces=113 edges=319 vertices=208 volume=317.4055462552966 area=577.7215349512613 min=[-2.9750001202241747, -2.975000124692506, -1e-7] max=[2.975000127905332, 2.975000129442954, 20.0000001]",
+    "external 1/4-20UNC b box": "faces=119 edges=335 vertices=218 volume=317.7992501128455 area=581.0320235190383 min=[-2.9750001202241747, -2.975000124692506, -1e-7] max=[2.975000127905332, 2.975000129442954, 20.5]",
+    "external 1/4-20UNC b end box": "faces=117 edges=331 vertices=216 volume=317.98865165209537 area=580.3556997659871 min=[-2.9750001202241747, -2.975000124692506, -1e-7] max=[2.975000127905332, 2.975000129442954, 20.0000001]"
+   },
+   "measurements": {
+    "test": "external_unc_b",
+    "steps": {
+     "0": {
+      "validity": "AsBuilt",
+      "solids": 1,
+      "volume": 328.80403165000973,
+      "expected": 328.80403165000985,
+      "gap": 3.458e-16,
+      "target_faces_kept": 2,
+      "tool_faces_kept": 1
+     },
+     "1": {
+      "validity": "AsBuilt",
+      "solids": 1,
+      "volume": 417.50606336294135,
+      "expected": 417.50606336294135,
+      "gap": 0.0,
+      "target_faces_kept": 3,
+      "tool_faces_kept": 47
+     }
+    },
+    "openings": [
+     {
+      "height": 0.0,
+      "about": [
+       0.0,
+       0.0
+      ],
+      "opens": "Some(false)"
+     },
+     {
+      "height": 20.0,
+      "about": [
+       0.0,
+       0.0
+      ],
+      "opens": "Some(false)"
+     }
+    ],
+    "sealed": [],
+    "key": "external 1/4-20UNC b",
+    "widest_side": 0.9525,
+    "pitch": 1.27,
+    "overlap": 0.0,
+    "spec": "inner radius 2.2875923357461017 depth 0.6874076642538981 inner width 0.9525 outer width 0.15875 start 0.3175 turns 14.49803149606299 phase 3.9393592920013774",
+    "loft_validity": "AsBuilt",
+    "loft_open_mesh_edges": "Ok(0)",
+    "result_open_mesh_edges": "Ok(0)",
+    "crest": {
+     "radius": 2.9749999999999996,
+     "edges": 30,
+     "deviation": 4.387e-08
+    },
+    "root": {
+     "radius": 2.2875923357461017,
+     "edges": 60,
+     "deviation": 5.515e-08
+    },
+    "slot": {
+     "validity": "Ok(AsBuilt)",
+     "open_mesh_edges": "Some(Ok(0))"
+    },
+    "box": {
+     "validity": "Ok(AsBuilt)",
+     "open_mesh_edges": "Some(Ok(0))"
+    },
+    "slot_solids": 1,
+    "box_solids": 1,
+    "end_box": {
+     "validity": "Ok(AsBuilt)",
+     "open_mesh_edges": "Some(Ok(0))"
+    },
+    "end_box_solids": 1,
+    "end_face_images": {
+     "in_slot_result": 1,
+     "deleted_by_end_box_fuse": 1
+    },
+    "test_polls": {
+     "count": 8526,
+     "first": "521.000ns",
+     "longest": "13.976ms",
+     "last": "9.021ms",
+     "total": "369.818ms"
+    },
+    "verdict": "passes",
+    "history": {
+     "Edge EndEdge by GeneratedFromVertex, Modified": 1,
+     "Edge EndEdge by GeneratedFromVertex, Modified + Ruling by GeneratedFromVertex, Modified": 1,
+     "Edge EndEdge by Section, Modified": 2,
+     "Edge InnerLower by Section, Modified": 30,
+     "Edge InnerUpper by Section, Modified": 30,
+     "Edge OuterLower by Section, Modified": 15,
+     "Edge OuterUpper by Section, Modified": 15,
+     "Edge Ruling by GeneratedFromVertex, Modified": 27,
+     "Edge StartEdge by GeneratedFromVertex, Modified": 2,
+     "Edge StartEdge by Section, Modified": 2,
+     "Edge annulus Edge, Modified, Modified": 18,
+     "Edge tool Edge without a role, Modified": 15,
+     "Face EndFace by GeneratedFace, Modified": 1,
+     "Face LowerFlank by GeneratedFace, Modified": 15,
+     "Face OuterFace by LastShape, Modified": 15,
+     "Face StartFace by GeneratedFace, Modified": 1,
+     "Face UpperFlank by GeneratedFace, Modified": 15,
+     "Face annulus Face, Modified, Modified": 15,
+     "Face base Face, Modified, Modified": 2,
+     "Vertex EndVertex by Section, Modified": 4,
+     "Vertex InnerLower by Section, Generated + annulus Edge, Modified, Generated": 15,
+     "Vertex InnerUpper by Section, Generated + annulus Edge, Modified, Generated": 15,
+     "Vertex RulingVertex by Section, Modified": 56,
+     "Vertex StartVertex by Section, Modified": 4,
+     "Vertex annulus Vertex, Modified, Modified": 2
+    },
+    "history_by_last_step": {
+     "Edge": {
+      "modified": 158
+     },
+     "Face": {
+      "modified": 64
+     },
+     "Vertex": {
+      "modified": 66,
+      "generated": 30
+     }
+    }
+   },
+   "parity_comparison": "7 lines, worst 7.15e-15, holds",
+   "native_test_seconds_at_8298b0e": 2.62,
+   "node_test_seconds_at_8298b0e": 5.11
+  },
+  {
+   "input": "external M8x1.25 left",
+   "variant": "a",
+   "test": "external_m8_left_a",
+   "node_verdict": "fails: the construction failed: Failed thread failed: StdFail_NotDone: ShapeUpgrade_ShapeDivideAngle failed",
+   "times": {
+    "node": {
+     "set_medians_ms": [
+      62.997,
+      38.377,
+      36.573
+     ],
+     "median_ms": 38.377,
+     "loads": [
+      "0.56",
+      "0.55",
+      "0.55"
+     ],
+     "error": "Partsmith's geometry kernel could not build the thread. A coarser pitch or a shorter thread may work.",
+     "errors_per_set": [
+      5,
+      5,
+      5
+     ],
+     "check_set_4": {
+      "median_ms": 37.624,
+      "load": "0.55",
+      "against_median_percent": -2.0
+     }
+    },
+    "native": {
+     "set_medians_ms": [
+      17.145
+     ],
+     "median_ms": 17.145,
+     "loads": [
+      "0.57"
+     ],
+     "error": "Partsmith's geometry kernel could not build the thread. A coarser pitch or a shorter thread may work.",
+     "errors_per_set": [
+      5
+     ],
+     "single_set": true,
+     "process": "thread-ends external M8x1.25 left a"
+    }
+   },
+   "verdict": "fails: StdFail_NotDone: ShapeUpgrade_ShapeDivideAngle failed",
+   "native_parity_lines": {
+    "external M8x1.25 left a result": "failed"
+   },
+   "measurements": {
+    "test": "external_m8_left_a",
+    "steps": {},
+    "openings": [],
+    "sealed": [],
+    "key": "external M8x1.25 left a",
+    "widest_side": 1.3246901076758504,
+    "pitch": 1.25,
+    "overlap": 0.07469010767585038,
+    "verdict": "fails: the construction failed: Failed thread failed: StdFail_NotDone: ShapeUpgrade_ShapeDivideAngle failed",
+    "failures": [
+     "failed: Failed thread failed: StdFail_NotDone: ShapeUpgrade_ShapeDivideAngle failed",
+     "loft alone failed: Failed thread failed: StdFail_NotDone: ShapeUpgrade_ShapeDivideAngle failed"
+    ]
+   },
+   "parity_comparison": "1 lines, worst 0.00e+00, holds",
+   "native_test_seconds_at_8298b0e": 0.06,
+   "node_test_seconds_at_8298b0e": 0.41
+  },
+  {
+   "input": "external M8x1.25 left",
+   "variant": "b",
+   "test": "external_m8_left_b",
+   "node_verdict": "fails: the construction failed: Failed thread failed: StdFail_NotDone: ShapeUpgrade_ShapeDivideAngle failed",
+   "times": {
+    "native": {
+     "set_medians_ms": [
+      15.031,
+      15.09,
+      15.595
+     ],
+     "median_ms": 15.09,
+     "loads": [
+      "0.56",
+      "0.55",
+      "0.57"
+     ],
+     "error": "Partsmith's geometry kernel could not build the thread. A coarser pitch or a shorter thread may work.",
+     "errors_per_set": [
+      5,
+      5,
+      5
+     ],
+     "check_set_4": {
+      "median_ms": 15.27,
+      "load": "0.59",
+      "against_median_percent": 1.2
+     }
+    },
+    "node": {
+     "set_medians_ms": [
+      35.402,
+      33.616,
+      32.178
+     ],
+     "median_ms": 33.616,
+     "loads": [
+      "0.56",
+      "0.55",
+      "0.55"
+     ],
+     "error": "Partsmith's geometry kernel could not build the thread. A coarser pitch or a shorter thread may work.",
+     "errors_per_set": [
+      5,
+      5,
+      5
+     ],
+     "check_set_4": {
+      "median_ms": 33.113,
+      "load": "0.55",
+      "against_median_percent": -1.5
+     }
+    }
+   },
+   "verdict": "fails: StdFail_NotDone: ShapeUpgrade_ShapeDivideAngle failed",
+   "native_parity_lines": {
+    "external M8x1.25 left b result": "failed"
+   },
+   "measurements": {
+    "test": "external_m8_left_b",
+    "steps": {},
+    "openings": [],
+    "sealed": [],
+    "key": "external M8x1.25 left b",
+    "widest_side": 0.9375,
+    "pitch": 1.25,
+    "overlap": 0.0,
+    "verdict": "fails: the construction failed: Failed thread failed: StdFail_NotDone: ShapeUpgrade_ShapeDivideAngle failed",
+    "failures": [
+     "failed: Failed thread failed: StdFail_NotDone: ShapeUpgrade_ShapeDivideAngle failed",
+     "loft alone failed: Failed thread failed: StdFail_NotDone: ShapeUpgrade_ShapeDivideAngle failed"
+    ]
+   },
+   "parity_comparison": "1 lines, worst 0.00e+00, holds",
+   "native_test_seconds_at_8298b0e": 0.08,
+   "node_test_seconds_at_8298b0e": 0.41
+  },
+  {
+   "input": "external M8x1.25 left",
+   "variant": "a-mirrored-frame",
+   "test": "external_m8_left_a_mirrored_frame",
+   "node_verdict": "the module aborts after 36.2 s (Aborted(), RuntimeError: unreachable; peak resident memory 4,308,580 kB)",
+   "times": {
+    "node": {
+     "set_medians_ms": [],
+     "median_ms": null,
+     "loads": [
+      "0.56",
+      "0.55",
+      "0.55"
+     ],
+     "error": "not run under Node, its groove is wider than its pitch, which aborts the module; the Node test aborts after 36.2 s"
+    },
+    "native": {
+     "set_medians_ms": [
+      20938.0
+     ],
+     "median_ms": 20938.0,
+     "loads": [
+      "0.57"
+     ],
+     "error": "Partsmith's geometry kernel could not build the thread. A coarser pitch or a shorter thread may work.",
+     "errors_per_set": [
+      5
+     ],
+     "single_set": true,
+     "process": "thread-ends external M8x1.25 left a"
+    }
+   },
+   "verdict": "fails: Standard_OutOfMemory: Standard_MMgrRaw::Allocate(): malloc failed",
+   "native_parity_lines": {
+    "external M8x1.25 left a-mirrored-frame result": "failed",
+    "external M8x1.25 left a-mirrored-frame loft alone": "faces=74 edges=148 vertices=76 volume=296.3800146315246 area=1527.5202513938286 min=[-4.000000102629248, -4.000000102629247, -1.9123451538379252] max=[4.000000100295062, 4.000000100295106, 21.912345153837933]"
+   },
+   "measurements": {
+    "test": "external_m8_left_a_mirrored_frame",
+    "steps": {},
+    "openings": [],
+    "sealed": [],
+    "key": "external M8x1.25 left a-mirrored-frame",
+    "widest_side": 1.3246901076758504,
+    "pitch": 1.25,
+    "overlap": 0.07469010767585038,
+    "verdict": "fails: the construction failed: Failed thread failed: Standard_OutOfMemory: Standard_MMgrRaw::Allocate(): malloc failed",
+    "failures": [
+     "failed: Failed thread failed: Standard_OutOfMemory: Standard_MMgrRaw::Allocate(): malloc failed",
+     "loft alone validity AsBuilt, open mesh edges Ok(0)"
+    ]
+   },
+   "parity_comparison": "0 lines (the Node test aborts the module)",
+   "native_test_seconds_at_8298b0e": 23.34,
+   "node_test_seconds_at_8298b0e": 36.17,
+   "node_peak_resident_kilobytes": 4308580
+  },
+  {
+   "input": "external M8x1.25 left",
+   "variant": "b-mirrored-frame",
+   "test": "external_m8_left_b_mirrored_frame",
+   "node_verdict": "passes",
+   "parity": "7 lines, worst 1.13e-14, holds",
+   "times": {
+    "native": {
+     "set_medians_ms": [
+      307.284,
+      314.919,
+      321.177
+     ],
+     "median_ms": 314.919,
+     "loads": [
+      "0.56",
+      "0.55",
+      "0.57"
+     ],
+     "polls": 8109,
+     "first_ms": 0.001461,
+     "first_most_ms": 0.001846,
+     "longest_ms": 12.19,
+     "longest_most_ms": 14.035,
+     "last_ms": 8.606,
+     "last_most_ms": 9.215,
+     "unpolled_ms": 12.19,
+     "unpolled_most_ms": 14.035,
+     "outside_ms": 0.344492,
+     "outside_most_ms": 0.410039,
+     "check_set_4": {
+      "median_ms": 322.069,
+      "load": "0.59",
+      "against_median_percent": 2.3,
+      "polls": 8109,
+      "unpolled_ms": 12.452,
+      "unpolled_most_ms": 12.814
+     }
+    },
+    "node": {
+     "set_medians_ms": [
+      644.39,
+      758.995,
+      627.207
+     ],
+     "median_ms": 644.39,
+     "loads": [
+      "0.56",
+      "0.55",
+      "0.55"
+     ],
+     "polls": 8109,
+     "first_ms": 0.001607,
+     "first_most_ms": 0.002455,
+     "longest_ms": 26.094,
+     "longest_most_ms": 44.485,
+     "last_ms": 14.101,
+     "last_most_ms": 24.103,
+     "unpolled_ms": 26.094,
+     "unpolled_most_ms": 44.485,
+     "outside_ms": 0.451722,
+     "outside_most_ms": 0.774048,
+     "check_set_4": {
+      "median_ms": 656.793,
+      "load": "0.55",
+      "against_median_percent": 1.9,
+      "polls": 8109,
+      "unpolled_ms": 24.962,
+      "unpolled_most_ms": 26.143
+     }
+    }
+   },
+   "verdict": "passes",
+   "native_parity_lines": {
+    "external M8x1.25 left b-mirrored-frame loft": "faces=62 edges=124 vertices=64 volume=115.94359369875365 area=829.0489378686062 min=[-3.800000102497784, -3.800000100280305, 0.3124999] max=[3.800000100280338, 3.8000001024977896, 19.6875001]",
+    "external M8x1.25 left b-mirrored-frame result": "faces=63 edges=155 vertices=94 volume=728.9146800741239 area=740.0920490904274 min=[-3.800000102497784, -3.800000100280305, -1e-7] max=[3.800000100280338, 3.8000001024977896, 20.0000001]",
+    "external M8x1.25 left b-mirrored-frame step 0": "faces=3 edges=3 vertices=2 volume=612.9710863753679 area=453.79734678470635 min=[-3.1234176532934073, -3.1234176532934073, 0.0] max=[3.1234176532934073, 3.1234176532934073, 20.0]",
+    "external M8x1.25 left b-mirrored-frame step 1": "faces=63 edges=155 vertices=94 volume=728.9146800741239 area=740.0920490904274 min=[-3.800000102497784, -3.800000100280305, -1e-7] max=[3.800000100280338, 3.8000001024977896, 20.0000001]",
+    "external M8x1.25 left b-mirrored-frame slot": "faces=113 edges=319 vertices=208 volume=594.8762408989999 area=806.7227324015288 min=[-3.8000001024977847, -3.800000100280305, -1e-7] max=[3.8000001002803265, 3.8000001024977896, 20.0000001]",
+    "external M8x1.25 left b-mirrored-frame box": "faces=119 edges=335 vertices=218 volume=595.2645321675207 area=809.9941088492488 min=[-3.8000001024977847, -3.800000100280305, -1e-7] max=[3.8000001002803265, 3.8000001024977896, 20.5]",
+    "external M8x1.25 left b-mirrored-frame end box": "faces=117 edges=331 vertices=216 volume=595.4385735850337 area=809.2727148369668 min=[-3.8000001024977847, -3.800000100280305, -1e-7] max=[3.8000001002803265, 3.8000001024977896, 20.0000001]"
+   },
+   "measurements": {
+    "test": "external_m8_left_b_mirrored_frame",
+    "steps": {
+     "0": {
+      "validity": "AsBuilt",
+      "solids": 1,
+      "volume": 612.9710863753679,
+      "expected": 612.971086375368,
+      "gap": 1.855e-16,
+      "target_faces_kept": 2,
+      "tool_faces_kept": 1
+     },
+     "1": {
+      "validity": "AsBuilt",
+      "solids": 1,
+      "volume": 728.9146800741239,
+      "expected": 728.9146800741215,
+      "gap": 3.275e-15,
+      "target_faces_kept": 3,
+      "tool_faces_kept": 47
+     }
+    },
+    "openings": [
+     {
+      "height": 0.0,
+      "about": [
+       0.0,
+       0.0
+      ],
+      "opens": "Some(false)"
+     },
+     {
+      "height": 20.0,
+      "about": [
+       0.0,
+       0.0
+      ],
+      "opens": "Some(false)"
+     }
+    ],
+    "sealed": [],
+    "key": "external M8x1.25 left b-mirrored-frame",
+    "widest_side": 0.9375,
+    "pitch": 1.25,
+    "overlap": 0.0,
+    "spec": "inner radius 3.1234176532934073 depth 0.6765823467065926 inner width 0.9375 outer width 0.15625 start 0.3125 turns 14.75 phase 5.4977871437821335",
+    "loft_validity": "AsBuilt",
+    "loft_open_mesh_edges": "Ok(0)",
+    "result_open_mesh_edges": "Ok(0)",
+    "crest": {
+     "radius": 3.8,
+     "edges": 30,
+     "deviation": 1.66e-08
+    },
+    "root": {
+     "radius": 3.1234176532934073,
+     "edges": 58,
+     "deviation": 7.527e-08
+    },
+    "slot": {
+     "validity": "Ok(AsBuilt)",
+     "open_mesh_edges": "Some(Ok(0))"
+    },
+    "box": {
+     "validity": "Ok(AsBuilt)",
+     "open_mesh_edges": "Some(Ok(0))"
+    },
+    "slot_solids": 1,
+    "box_solids": 1,
+    "end_box": {
+     "validity": "Ok(AsBuilt)",
+     "open_mesh_edges": "Some(Ok(0))"
+    },
+    "end_box_solids": 1,
+    "end_face_images": {
+     "in_slot_result": 1,
+     "deleted_by_end_box_fuse": 1
+    },
+    "test_polls": {
+     "count": 8109,
+     "first": "1.124\u00b5s",
+     "longest": "21.296ms",
+     "last": "14.348ms",
+     "total": "516.188ms"
+    },
+    "verdict": "passes",
+    "history": {
+     "Edge EndEdge by GeneratedFromVertex, Modified": 1,
+     "Edge EndEdge by GeneratedFromVertex, Modified + Ruling by GeneratedFromVertex, Modified": 1,
+     "Edge EndEdge by Section, Modified": 2,
+     "Edge InnerLower by Section, Modified": 29,
+     "Edge InnerUpper by Section, Modified": 29,
+     "Edge OuterLower by Section, Modified": 15,
+     "Edge OuterUpper by Section, Modified": 15,
+     "Edge Ruling by GeneratedFromVertex, Modified": 27,
+     "Edge StartEdge by GeneratedFromVertex, Modified": 2,
+     "Edge StartEdge by Section, Modified": 2,
+     "Edge annulus Edge, Modified, Modified": 17,
+     "Edge tool Edge without a role, Modified": 15,
+     "Face EndFace by GeneratedFace, Modified": 1,
+     "Face LowerFlank by GeneratedFace, Modified": 15,
+     "Face OuterFace by LastShape, Modified": 15,
+     "Face StartFace by GeneratedFace, Modified": 1,
+     "Face UpperFlank by GeneratedFace, Modified": 15,
+     "Face annulus Face, Modified, Modified": 14,
+     "Face base Face, Modified, Modified": 2,
+     "Vertex EndVertex by Section, Modified": 4,
+     "Vertex InnerLower by Section, Generated + annulus Edge, Modified, Generated": 14,
+     "Vertex InnerUpper by Section, Generated + annulus Edge, Modified, Generated": 14,
+     "Vertex RulingVertex by Section, Modified": 56,
+     "Vertex StartVertex by Section, Modified": 4,
+     "Vertex annulus Vertex, Modified, Modified": 2
+    },
+    "history_by_last_step": {
+     "Edge": {
+      "modified": 155
+     },
+     "Face": {
+      "modified": 63
+     },
+     "Vertex": {
+      "modified": 66,
+      "generated": 28
+     }
+    }
+   },
+   "parity_comparison": "7 lines, worst 1.13e-14, holds",
+   "native_test_seconds_at_8298b0e": 3.09,
+   "node_test_seconds_at_8298b0e": 5.93
+  },
+  {
+   "input": "internal M8x1.25 through",
+   "variant": "a",
+   "test": "internal_m8_through_a",
+   "node_verdict": "passes",
+   "parity": "5 lines, worst 8.42e-14, holds",
+   "times": {
+    "native": {
+     "set_medians_ms": [
+      445.765,
+      477.442,
+      433.679
+     ],
+     "median_ms": 445.765,
+     "loads": [
+      "0.56",
+      "0.55",
+      "0.57"
+     ],
+     "polls": 10285,
+     "first_ms": 0.001387,
+     "first_most_ms": 0.001864,
+     "longest_ms": 12.645,
+     "longest_most_ms": 15.712,
+     "last_ms": 10.204,
+     "last_most_ms": 14.781,
+     "unpolled_ms": 12.764,
+     "unpolled_most_ms": 15.712,
+     "outside_ms": 0.386843,
+     "outside_most_ms": 0.573963,
+     "check_set_4": {
+      "median_ms": 441.372,
+      "load": "0.59",
+      "against_median_percent": -1.0,
+      "polls": 10285,
+      "unpolled_ms": 12.414,
+      "unpolled_most_ms": 19.289
+     }
+    },
+    "node": {
+     "set_medians_ms": [
+      958.262,
+      953.852,
+      926.881
+     ],
+     "median_ms": 953.852,
+     "loads": [
+      "0.56",
+      "0.55",
+      "0.55"
+     ],
+     "polls": 10285,
+     "first_ms": 0.001597,
+     "first_most_ms": 0.002756,
+     "longest_ms": 27.769,
+     "longest_most_ms": 35.924,
+     "last_ms": 16.731,
+     "last_most_ms": 20.663,
+     "unpolled_ms": 27.769,
+     "unpolled_most_ms": 35.924,
+     "outside_ms": 0.540366,
+     "outside_most_ms": 0.630901,
+     "check_set_4": {
+      "median_ms": 944.272,
+      "load": "0.55",
+      "against_median_percent": -1.0,
+      "polls": 10285,
+      "unpolled_ms": 27.53,
+      "unpolled_most_ms": 28.919
+     }
+    }
+   },
+   "verdict": "passes",
+   "native_parity_lines": {
+    "internal M8x1.25 through a loft": "faces=74 edges=148 vertices=76 volume=206.95099922574 area=1285.3340920622222 min=[-4.20000010276071, -4.200000102760716, -1.7900053153517015] max=[4.200000100309858, 4.200000100309816, 21.7900053153517]",
+    "internal M8x1.25 through a result": "faces=75 edges=187 vertices=114 volume=5569.707484847639 area=2827.5609131393317 min=[-9.0000001, -9.0000001, -1.0000407992389872e-7] max=[9.0000001, 9.0000001, 20.000000100002776]",
+    "internal M8x1.25 through a step 0": "faces=75 edges=187 vertices=114 volume=5569.707484847639 area=2827.5609131393317 min=[-9.0000001, -9.0000001, -1.0000407992389872e-7] max=[9.0000001, 9.0000001, 20.000000100002776]",
+    "internal M8x1.25 through a slot": "faces=130 edges=370 vertices=241 volume=5359.745751348327 area=2930.6684301901123 min=[-9.0000001, -9.0000001, -1.1586147110529956e-7] max=[9.0000001, 9.0000001, 20.000000100002776]",
+    "internal M8x1.25 through a box": "faces=136 edges=386 vertices=251 volume=5360.114893885455 area=2933.7808222316585 min=[-9.0000001, -9.0000001, -1.1586147110529956e-7] max=[9.0000001, 9.0000001, 20.5]"
+   },
+   "measurements": {
+    "test": "internal_m8_through_a",
+    "steps": {
+     "0": {
+      "validity": "AsBuilt",
+      "solids": 1,
+      "volume": 5569.707484847639,
+      "expected": 5569.70738871424,
+      "gap": 1.726e-08,
+      "target_faces_kept": 7,
+      "tool_faces_kept": 52
+     }
+    },
+    "openings": [
+     {
+      "height": 0.0,
+      "about": [
+       0.0,
+       0.0
+      ],
+      "opens": "Some(true)"
+     },
+     {
+      "height": 20.0,
+      "about": [
+       0.0,
+       0.0
+      ],
+      "opens": "Some(true)"
+     }
+    ],
+    "sealed": [],
+    "key": "internal M8x1.25 through a",
+    "widest_side": 1.0800104307034015,
+    "pitch": 1.25,
+    "overlap": 0.0,
+    "spec": "inner radius 3.4 depth 0.8000000000000003 inner width 1.0800104307034015 outer width 0.15625 start -1.7900052153517008 turns 18.0 phase 0.7853981633974456",
+    "loft_validity": "AsBuilt",
+    "loft_open_mesh_edges": "Ok(0)",
+    "result_open_mesh_edges": "Ok(0)",
+    "crest": {
+     "radius": 3.4,
+     "edges": 66,
+     "deviation": 8.194e-08
+    },
+    "root": {
+     "radius": 4.2,
+     "edges": 34,
+     "deviation": 6.25e-09
+    },
+    "slot": {
+     "validity": "Ok(AsBuilt)",
+     "open_mesh_edges": "Some(Ok(0))"
+    },
+    "box": {
+     "validity": "Ok(AsBuilt)",
+     "open_mesh_edges": "Some(Ok(0))"
+    },
+    "slot_solids": 1,
+    "box_solids": 1,
+    "test_polls": {
+     "count": 10285,
+     "first": "1.068\u00b5s",
+     "longest": "23.046ms",
+     "last": "10.386ms",
+     "total": "527.677ms"
+    },
+    "verdict": "passes",
+    "history": {
+     "Edge InnerLower by Section, Modified": 33,
+     "Edge InnerUpper by Section, Modified": 33,
+     "Edge LowerFlank by GeneratedFace, Generated + base Face, Generated": 2,
+     "Edge OuterFace by LastShape, Generated + base Face, Generated": 4,
+     "Edge OuterLower by Section, Modified": 17,
+     "Edge OuterUpper by Section, Modified": 17,
+     "Edge Ruling by GeneratedFromVertex, Modified": 31,
+     "Edge StartEdge by GeneratedFromVertex, Modified": 1,
+     "Edge UpperFlank by GeneratedFace, Generated + base Face, Generated": 2,
+     "Edge base Edge, Modified": 30,
+     "Edge tool Edge without a role, Modified": 17,
+     "Face LowerFlank by GeneratedFace, Modified": 17,
+     "Face OuterFace by LastShape, Modified": 18,
+     "Face UpperFlank by GeneratedFace, Modified": 17,
+     "Face base Face, Modified": 23,
+     "Vertex InnerLower by Section, Generated + base Edge, Generated": 18,
+     "Vertex InnerUpper by Section, Generated + base Edge, Generated": 18,
+     "Vertex OuterLower by Section, Generated + base Face, Generated": 2,
+     "Vertex OuterUpper by Section, Generated + base Face, Generated": 2,
+     "Vertex RulingVertex by Section, Modified": 64,
+     "Vertex base Face, Generated + tool Edge without a role, Generated": 2,
+     "Vertex base Vertex, Modified": 8
+    },
+    "history_by_last_step": {
+     "Edge": {
+      "modified": 179,
+      "generated": 8
+     },
+     "Face": {
+      "modified": 75
+     },
+     "Vertex": {
+      "generated": 42,
+      "modified": 72
+     }
+    }
+   },
+   "parity_comparison": "5 lines, worst 8.42e-14, holds",
+   "native_test_seconds_at_8298b0e": 2.92,
+   "node_test_seconds_at_8298b0e": 6.75
+  },
+  {
+   "input": "internal M8x1.25 through",
+   "variant": "b",
+   "test": "internal_m8_through_b",
+   "node_verdict": "passes",
+   "parity": "7 lines, worst 1.18e-14, holds",
+   "times": {
+    "native": {
+     "set_medians_ms": [
+      281.449,
+      303.817,
+      266.663
+     ],
+     "median_ms": 281.449,
+     "loads": [
+      "0.56",
+      "0.55",
+      "0.57"
+     ],
+     "polls": 8048,
+     "first_ms": 0.001354,
+     "first_most_ms": 0.001984,
+     "longest_ms": 10.178,
+     "longest_most_ms": 14.373,
+     "last_ms": 8.61,
+     "last_most_ms": 12.374,
+     "unpolled_ms": 10.224,
+     "unpolled_most_ms": 14.373,
+     "outside_ms": 0.351347,
+     "outside_most_ms": 0.433787,
+     "check_set_4": {
+      "median_ms": 319.689,
+      "load": "0.59",
+      "against_median_percent": 13.6,
+      "polls": 8048,
+      "unpolled_ms": 12.805,
+      "unpolled_most_ms": 18.264
+     }
+    },
+    "node": {
+     "set_medians_ms": [
+      570.189,
+      627.134,
+      580.987
+     ],
+     "median_ms": 580.987,
+     "loads": [
+      "0.56",
+      "0.55",
+      "0.55"
+     ],
+     "polls": 8048,
+     "first_ms": 0.001481,
+     "first_most_ms": 0.001946,
+     "longest_ms": 23.228,
+     "longest_most_ms": 36.372,
+     "last_ms": 14.714,
+     "last_most_ms": 23.925,
+     "unpolled_ms": 23.228,
+     "unpolled_most_ms": 36.372,
+     "outside_ms": 0.466141,
+     "outside_most_ms": 0.663195,
+     "check_set_4": {
+      "median_ms": 570.26,
+      "load": "0.55",
+      "against_median_percent": -1.8,
+      "polls": 8048,
+      "unpolled_ms": 23.338,
+      "unpolled_most_ms": 24.236
+     }
+    }
+   },
+   "verdict": "passes",
+   "native_parity_lines": {
+    "internal M8x1.25 through b loft": "faces=62 edges=124 vertices=64 volume=171.5525867250221 area=1079.2767505062463 min=[-4.200000100000072, -4.200000112003229, 0.3124999] max=[4.200000099443445, 4.200000093751116, 19.687500100000026]",
+    "internal M8x1.25 through b result": "faces=68 edges=170 vertices=104 volume=5543.198698538555 area=2739.9749892236346 min=[-9.0, -9.0, -1e-7] max=[9.0, 9.0, 20.0000001]",
+    "internal M8x1.25 through b step 0": "faces=7 edges=15 vertices=10 volume=5371.646111813521 area=2504.9521769844373 min=[-9.0, -9.0, 0.0] max=[9.0, 9.0, 20.0]",
+    "internal M8x1.25 through b step 1": "faces=68 edges=170 vertices=104 volume=5543.198698538555 area=2739.9749892236346 min=[-9.0, -9.0, -1e-7] max=[9.0, 9.0, 20.0000001]",
+    "internal M8x1.25 through b slot": "faces=120 edges=341 vertices=222 volume=5335.539080591283 area=2849.138762940322 min=[-9.0, -9.0000001, -1e-7] max=[9.0, 9.0000001, 20.0000001]",
+    "internal M8x1.25 through b box": "faces=126 edges=357 vertices=232 volume=5335.908226305164 area=2852.2511549818687 min=[-9.0, -9.0000001, -1e-7] max=[9.0, 9.0000001, 20.5]",
+    "internal M8x1.25 through b end box": "faces=124 edges=353 vertices=230 volume=5336.1671629844905 area=2851.6906135885383 min=[-9.0, -9.0000001, -1e-7] max=[9.0, 9.0000001, 20.0000001]"
+   },
+   "measurements": {
+    "test": "internal_m8_through_b",
+    "steps": {
+     "0": {
+      "validity": "AsBuilt",
+      "solids": 1,
+      "volume": 5371.646111813521,
+      "expected": 5371.64611181352,
+      "gap": 1.693e-16,
+      "target_faces_kept": 6,
+      "tool_faces_kept": 1
+     },
+     "1": {
+      "validity": "AsBuilt",
+      "solids": 1,
+      "volume": 5543.198698538555,
+      "expected": 5543.198698538543,
+      "gap": 2.133e-15,
+      "target_faces_kept": 7,
+      "tool_faces_kept": 47
+     }
+    },
+    "openings": [
+     {
+      "height": 0.0,
+      "about": [
+       0.0,
+       0.0
+      ],
+      "opens": "Some(false)"
+     },
+     {
+      "height": 20.0,
+      "about": [
+       0.0,
+       0.0
+      ],
+      "opens": "Some(false)"
+     }
+    ],
+    "sealed": [],
+    "key": "internal M8x1.25 through b",
+    "widest_side": 1.09375,
+    "pitch": 1.25,
+    "overlap": 0.0,
+    "spec": "inner radius 3.5234176532934076 depth 0.6765823467065926 inner width 0.3125 outer width 1.09375 start 0.703125 turns 14.625 phase 3.1415926535897896",
+    "loft_validity": "AsBuilt",
+    "loft_open_mesh_edges": "Ok(0)",
+    "result_open_mesh_edges": "Ok(0)",
+    "crest": {
+     "radius": 3.5234176532934076,
+     "edges": 30,
+     "deviation": 5.195e-08
+    },
+    "root": {
+     "radius": 4.2,
+     "edges": 60,
+     "deviation": 1.787e-08
+    },
+    "slot": {
+     "validity": "Ok(AsBuilt)",
+     "open_mesh_edges": "Some(Ok(0))"
+    },
+    "box": {
+     "validity": "Ok(AsBuilt)",
+     "open_mesh_edges": "Some(Ok(0))"
+    },
+    "slot_solids": 1,
+    "box_solids": 1,
+    "end_box": {
+     "validity": "Ok(AsBuilt)",
+     "open_mesh_edges": "Some(Ok(0))"
+    },
+    "end_box_solids": 1,
+    "end_face_images": {
+     "in_slot_result": 1,
+     "deleted_by_end_box_fuse": 1
+    },
+    "test_polls": {
+     "count": 8048,
+     "first": "994.000ns",
+     "longest": "13.222ms",
+     "last": "9.793ms",
+     "total": "292.089ms"
+    },
+    "verdict": "passes",
+    "history": {
+     "Edge EndEdge by GeneratedFromVertex, Modified": 1,
+     "Edge EndEdge by GeneratedFromVertex, Modified + Ruling by GeneratedFromVertex, Modified": 1,
+     "Edge EndEdge by Section, Modified": 2,
+     "Edge InnerLower by Section, Modified": 15,
+     "Edge InnerUpper by Section, Modified": 15,
+     "Edge OuterLower by Section, Modified": 30,
+     "Edge OuterUpper by Section, Modified": 30,
+     "Edge Ruling by GeneratedFromVertex, Modified": 27,
+     "Edge StartEdge by GeneratedFromVertex, Modified": 2,
+     "Edge StartEdge by Section, Modified": 2,
+     "Edge annulus Edge, Modified, Modified": 18,
+     "Edge base Edge, Modified, Modified": 12,
+     "Edge tool Edge without a role, Modified": 15,
+     "Face EndFace by GeneratedFace, Modified": 1,
+     "Face InnerFace by FirstShape, Modified": 15,
+     "Face LowerFlank by GeneratedFace, Modified": 15,
+     "Face StartFace by GeneratedFace, Modified": 1,
+     "Face UpperFlank by GeneratedFace, Modified": 15,
+     "Face annulus Face, Modified, Modified": 15,
+     "Face base Face, Modified, Modified": 6,
+     "Vertex EndVertex by Section, Modified": 4,
+     "Vertex OuterLower by Section, Generated + annulus Edge, Modified, Generated": 15,
+     "Vertex OuterUpper by Section, Generated + annulus Edge, Modified, Generated": 15,
+     "Vertex RulingVertex by Section, Modified": 56,
+     "Vertex StartVertex by Section, Modified": 4,
+     "Vertex annulus Vertex, Modified, Modified": 2,
+     "Vertex base Vertex, Modified, Modified": 8
+    },
+    "history_by_last_step": {
+     "Edge": {
+      "modified": 170
+     },
+     "Face": {
+      "modified": 68
+     },
+     "Vertex": {
+      "modified": 74,
+      "generated": 30
+     }
+    }
+   },
+   "parity_comparison": "7 lines, worst 1.18e-14, holds",
+   "native_test_seconds_at_8298b0e": 2.59,
+   "node_test_seconds_at_8298b0e": 5.73
+  },
+  {
+   "input": "internal M8x1.25 blind",
+   "variant": "a",
+   "test": "internal_m8_blind_a",
+   "node_verdict": "passes",
+   "parity": "5 lines, worst 1.49e-12, holds",
+   "times": {
+    "native": {
+     "set_medians_ms": [
+      301.254,
+      333.865,
+      294.444
+     ],
+     "median_ms": 301.254,
+     "loads": [
+      "0.56",
+      "0.55",
+      "0.57"
+     ],
+     "polls": 6286,
+     "first_ms": 0.001099,
+     "first_most_ms": 0.001586,
+     "longest_ms": 9.007,
+     "longest_most_ms": 10.267,
+     "last_ms": 6.913,
+     "last_most_ms": 8.159,
+     "unpolled_ms": 9.007,
+     "unpolled_most_ms": 10.267,
+     "outside_ms": 0.244673,
+     "outside_most_ms": 0.286598,
+     "check_set_4": {
+      "median_ms": 309.218,
+      "load": "0.59",
+      "against_median_percent": 2.6,
+      "polls": 6286,
+      "unpolled_ms": 9.45,
+      "unpolled_most_ms": 9.841
+     }
+    },
+    "node": {
+     "set_medians_ms": [
+      620.729,
+      636.281,
+      785.659
+     ],
+     "median_ms": 636.281,
+     "loads": [
+      "0.56",
+      "0.55",
+      "0.55"
+     ],
+     "polls": 6286,
+     "first_ms": 0.001484,
+     "first_most_ms": 0.00233,
+     "longest_ms": 19.699,
+     "longest_most_ms": 28.764,
+     "last_ms": 11.814,
+     "last_most_ms": 16.79,
+     "unpolled_ms": 19.699,
+     "unpolled_most_ms": 28.764,
+     "outside_ms": 0.363861,
+     "outside_most_ms": 0.439817,
+     "check_set_4": {
+      "median_ms": 638.427,
+      "load": "0.55",
+      "against_median_percent": 0.3,
+      "polls": 6286,
+      "unpolled_ms": 20.41,
+      "unpolled_most_ms": 20.553
+     }
+    }
+   },
+   "verdict": "passes",
+   "native_parity_lines": {
+    "internal M8x1.25 blind a loft": "faces=50 edges=100 vertices=52 volume=133.3684219059282 area=828.6780622085745 min=[-4.200000102763229, -4.200000109996602, -1.7900053153517015] max=[4.200000098997289, 4.200000096055375, 13.79000531535171]",
+    "internal M8x1.25 blind a result": "faces=55 edges=135 vertices=83 volume=5813.376618574039 area=2666.9475683497494 min=[-9.0000001, -9.0000001, -1.0000149203566168e-7] max=[9.0000001, 9.0000001, 20.0]",
+    "internal M8x1.25 blind a step 0": "faces=55 edges=135 vertices=83 volume=5813.376618574039 area=2666.9475683497494 min=[-9.0000001, -9.0000001, -1.0000149203566168e-7] max=[9.0000001, 9.0000001, 20.0]",
+    "internal M8x1.25 blind a slot": "faces=92 edges=258 vertices=168 volume=5687.401453139107 area=2729.024096433003 min=[-9.0000001, -9.0000001, -1.1288101664914664e-7] max=[9.0000001, 9.0000001, 20.0]",
+    "internal M8x1.25 blind a box": "faces=98 edges=274 vertices=178 volume=5687.770598948815 area=2732.1364884745503 min=[-9.0000001, -9.0000001, -0.5] max=[9.0000001, 9.0000001, 20.0]"
+   },
+   "measurements": {
+    "test": "internal_m8_blind_a",
+    "steps": {
+     "0": {
+      "validity": "AsBuilt",
+      "solids": 1,
+      "volume": 5813.376618574039,
+      "expected": 5813.376660770851,
+      "gap": 7.259e-09,
+      "target_faces_kept": 8,
+      "tool_faces_kept": 36
+     }
+    },
+    "openings": [
+     {
+      "height": 0.0,
+      "about": [
+       0.0,
+       0.0
+      ],
+      "opens": "Some(true)"
+     }
+    ],
+    "sealed": [
+     {
+      "height": 15.0,
+      "about": [
+       0.0,
+       0.0
+      ],
+      "reached": "Some(false)"
+     }
+    ],
+    "key": "internal M8x1.25 blind a",
+    "widest_side": 1.0800104307034015,
+    "pitch": 1.25,
+    "overlap": 0.0,
+    "spec": "inner radius 3.4 depth 0.8000000000000003 inner width 1.0800104307034015 outer width 0.15625 start -1.7900052153517008 turns 11.6 phase 3.29867228626928",
+    "loft_validity": "AsBuilt",
+    "loft_open_mesh_edges": "Ok(0)",
+    "result_open_mesh_edges": "Ok(0)",
+    "crest": {
+     "radius": 3.4,
+     "edges": 45,
+     "deviation": 7.774e-08
+    },
+    "root": {
+     "radius": 4.2,
+     "edges": 23,
+     "deviation": 1.006e-08
+    },
+    "slot": {
+     "validity": "Ok(AsBuilt)",
+     "open_mesh_edges": "Some(Ok(0))"
+    },
+    "box": {
+     "validity": "Ok(AsBuilt)",
+     "open_mesh_edges": "Some(Ok(0))"
+    },
+    "slot_solids": 1,
+    "box_solids": 1,
+    "test_polls": {
+     "count": 6286,
+     "first": "1.320\u00b5s",
+     "longest": "18.067ms",
+     "last": "10.730ms",
+     "total": "400.612ms"
+    },
+    "verdict": "passes",
+    "history": {
+     "Edge EndEdge by GeneratedFromVertex, Modified": 1,
+     "Edge EndEdge by GeneratedFromVertex, Modified + Ruling by GeneratedFromVertex, Modified": 1,
+     "Edge EndEdge by Section, Modified": 2,
+     "Edge InnerLower by Section, Modified": 22,
+     "Edge InnerUpper by Section, Modified": 23,
+     "Edge LowerFlank by GeneratedFace, Generated + base Face, Generated": 1,
+     "Edge OuterFace by LastShape, Generated + base Face, Generated": 2,
+     "Edge OuterLower by Section, Modified": 11,
+     "Edge OuterUpper by Section, Modified": 12,
+     "Edge Ruling by GeneratedFromVertex, Modified": 20,
+     "Edge StartEdge by GeneratedFromVertex, Modified": 1,
+     "Edge UpperFlank by GeneratedFace, Generated + base Face, Generated": 1,
+     "Edge base Edge, Modified": 27,
+     "Edge tool Edge without a role, Modified": 11,
+     "Face EndFace by GeneratedFace, Modified": 1,
+     "Face LowerFlank by GeneratedFace, Modified": 11,
+     "Face OuterFace by LastShape, Modified": 12,
+     "Face UpperFlank by GeneratedFace, Modified": 12,
+     "Face base Face, Modified": 19,
+     "Vertex EndVertex by Section, Modified": 4,
+     "Vertex InnerLower by Section, Generated + base Edge, Generated": 12,
+     "Vertex InnerUpper by Section, Generated + base Edge, Generated": 12,
+     "Vertex OuterLower by Section, Generated + base Face, Generated": 1,
+     "Vertex OuterUpper by Section, Generated + base Face, Generated": 1,
+     "Vertex RulingVertex by Section, Modified": 42,
+     "Vertex base Face, Generated + tool Edge without a role, Generated": 1,
+     "Vertex base Vertex, Modified": 10
+    },
+    "history_by_last_step": {
+     "Edge": {
+      "modified": 131,
+      "generated": 4
+     },
+     "Face": {
+      "modified": 55
+     },
+     "Vertex": {
+      "modified": 56,
+      "generated": 27
+     }
+    }
+   },
+   "parity_comparison": "5 lines, worst 1.49e-12, holds",
+   "native_test_seconds_at_8298b0e": 2.03,
+   "node_test_seconds_at_8298b0e": 4.1
+  },
+  {
+   "input": "internal M8x1.25 blind",
+   "variant": "b",
+   "test": "internal_m8_blind_b",
+   "node_verdict": "passes",
+   "parity": "7 lines, worst 8.84e-16, holds",
+   "times": {
+    "native": {
+     "set_medians_ms": [
+      184.6,
+      191.173,
+      178.223
+     ],
+     "median_ms": 184.6,
+     "loads": [
+      "0.56",
+      "0.55",
+      "0.57"
+     ],
+     "polls": 4963,
+     "first_ms": 0.001091,
+     "first_most_ms": 0.001884,
+     "longest_ms": 6.461,
+     "longest_most_ms": 10.526,
+     "last_ms": 5.627,
+     "last_most_ms": 6.099,
+     "unpolled_ms": 6.461,
+     "unpolled_most_ms": 10.526,
+     "outside_ms": 0.228755,
+     "outside_most_ms": 0.298107,
+     "check_set_4": {
+      "median_ms": 183.453,
+      "load": "0.59",
+      "against_median_percent": -0.6,
+      "polls": 4963,
+      "unpolled_ms": 6.529,
+      "unpolled_most_ms": 6.57
+     }
+    },
+    "node": {
+     "set_medians_ms": [
+      377.526,
+      381.447,
+      436.829
+     ],
+     "median_ms": 381.447,
+     "loads": [
+      "0.56",
+      "0.55",
+      "0.55"
+     ],
+     "polls": 4963,
+     "first_ms": 0.001116,
+     "first_most_ms": 0.002022,
+     "longest_ms": 13.955,
+     "longest_most_ms": 17.541,
+     "last_ms": 9.26,
+     "last_most_ms": 13.84,
+     "unpolled_ms": 13.955,
+     "unpolled_most_ms": 17.541,
+     "outside_ms": 0.291589,
+     "outside_most_ms": 0.384033,
+     "check_set_4": {
+      "median_ms": 393.642,
+      "load": "0.55",
+      "against_median_percent": 3.2,
+      "polls": 4963,
+      "unpolled_ms": 14.157,
+      "unpolled_most_ms": 15.138
+     }
+    }
+   },
+   "verdict": "passes",
+   "native_parity_lines": {
+    "internal M8x1.25 blind b loft": "faces=38 edges=76 vertices=40 volume=96.48000177126983 area=607.3942231982335 min=[-4.200000100032393, -4.200000105231745, 0.3124999] max=[4.200000099726798, 4.200000104705731, 11.6875001]",
+    "internal M8x1.25 blind b result": "faces=47 edges=113 vertices=70 volume=5802.517235632891 area=2601.3526106084314 min=[-9.0, -9.0, -1e-7] max=[9.0, 9.0, 20.0]",
+    "internal M8x1.25 blind b step 0": "faces=10 edges=18 vertices=12 volume=5706.037233861617 area=2468.7610296150833 min=[-9.0, -9.0, 0.0] max=[9.0, 9.0, 20.0]",
+    "internal M8x1.25 blind b step 1": "faces=47 edges=113 vertices=70 volume=5802.517235632891 area=2601.3526106084314 min=[-9.0, -9.0, -1e-7] max=[9.0, 9.0, 20.0]",
+    "internal M8x1.25 blind b slot": "faces=78 edges=215 vertices=140 volume=5678.633837206024 area=2667.9833631883953 min=[-9.0, -9.0000001, -1e-7] max=[9.0, 9.0000001, 20.0]",
+    "internal M8x1.25 blind b box": "faces=84 edges=231 vertices=150 volume=5679.002982818873 area=2671.0957552299433 min=[-9.0, -9.0000001, -0.5] max=[9.0, 9.0000001, 20.0]",
+    "internal M8x1.25 blind b end box": "faces=82 edges=227 vertices=148 volume=5679.261919490517 area=2670.535213836613 min=[-9.0, -9.0000001, -1e-7] max=[9.0, 9.0000001, 20.0]"
+   },
+   "measurements": {
+    "test": "internal_m8_blind_b",
+    "steps": {
+     "0": {
+      "validity": "AsBuilt",
+      "solids": 1,
+      "volume": 5706.037233861617,
+      "expected": 5706.037233861619,
+      "gap": 3.188e-16,
+      "target_faces_kept": 8,
+      "tool_faces_kept": 2
+     },
+     "1": {
+      "validity": "AsBuilt",
+      "solids": 1,
+      "volume": 5802.517235632891,
+      "expected": 5802.517235632887,
+      "gap": 7.837e-16,
+      "target_faces_kept": 10,
+      "tool_faces_kept": 29
+     }
+    },
+    "openings": [
+     {
+      "height": 0.0,
+      "about": [
+       0.0,
+       0.0
+      ],
+      "opens": "Some(false)"
+     }
+    ],
+    "sealed": [
+     {
+      "height": 15.0,
+      "about": [
+       0.0,
+       0.0
+      ],
+      "reached": "Some(false)"
+     }
+    ],
+    "key": "internal M8x1.25 blind b",
+    "widest_side": 1.09375,
+    "pitch": 1.25,
+    "overlap": 0.0,
+    "spec": "inner radius 3.5234176532934076 depth 0.6765823467065926 inner width 0.3125 outer width 1.09375 start 0.703125 turns 8.225 phase 5.654866776461624",
+    "loft_validity": "AsBuilt",
+    "loft_open_mesh_edges": "Ok(0)",
+    "result_open_mesh_edges": "Ok(0)",
+    "crest": {
+     "radius": 3.5234176532934076,
+     "edges": 18,
+     "deviation": 5.195e-08
+    },
+    "root": {
+     "radius": 4.2,
+     "edges": 36,
+     "deviation": 6.116e-09
+    },
+    "slot": {
+     "validity": "Ok(AsBuilt)",
+     "open_mesh_edges": "Some(Ok(0))"
+    },
+    "box": {
+     "validity": "Ok(AsBuilt)",
+     "open_mesh_edges": "Some(Ok(0))"
+    },
+    "slot_solids": 1,
+    "box_solids": 1,
+    "end_box": {
+     "validity": "Ok(AsBuilt)",
+     "open_mesh_edges": "Some(Ok(0))"
+    },
+    "end_box_solids": 1,
+    "end_face_images": {
+     "in_slot_result": 1,
+     "deleted_by_end_box_fuse": 1
+    },
+    "test_polls": {
+     "count": 4963,
+     "first": "1.427\u00b5s",
+     "longest": "7.544ms",
+     "last": "6.317ms",
+     "total": "194.188ms"
+    },
+    "verdict": "passes",
+    "history": {
+     "Edge EndEdge by GeneratedFromVertex, Modified": 1,
+     "Edge EndEdge by GeneratedFromVertex, Modified + Ruling by GeneratedFromVertex, Modified": 1,
+     "Edge EndEdge by Section, Modified": 2,
+     "Edge InnerLower by Section, Modified": 9,
+     "Edge InnerUpper by Section, Modified": 9,
+     "Edge OuterLower by Section, Modified": 18,
+     "Edge OuterUpper by Section, Modified": 18,
+     "Edge Ruling by GeneratedFromVertex, Modified": 15,
+     "Edge StartEdge by GeneratedFromVertex, Modified": 2,
+     "Edge StartEdge by Section, Modified": 2,
+     "Edge annulus Edge, Modified, Modified": 13,
+     "Edge base Edge, Modified, Modified": 14,
+     "Edge tool Edge without a role, Modified": 9,
+     "Face EndFace by GeneratedFace, Modified": 1,
+     "Face InnerFace by FirstShape, Modified": 9,
+     "Face LowerFlank by GeneratedFace, Modified": 9,
+     "Face StartFace by GeneratedFace, Modified": 1,
+     "Face UpperFlank by GeneratedFace, Modified": 9,
+     "Face annulus Face, Modified, Modified": 10,
+     "Face base Face, Modified, Modified": 8,
+     "Vertex EndVertex by Section, Modified": 4,
+     "Vertex OuterLower by Section, Generated + annulus Edge, Modified, Generated": 9,
+     "Vertex OuterUpper by Section, Generated + annulus Edge, Modified, Generated": 9,
+     "Vertex RulingVertex by Section, Modified": 32,
+     "Vertex StartVertex by Section, Modified": 4,
+     "Vertex annulus Vertex, Modified, Modified": 3,
+     "Vertex base Vertex, Modified, Modified": 9
+    },
+    "history_by_last_step": {
+     "Edge": {
+      "modified": 113
+     },
+     "Face": {
+      "modified": 47
+     },
+     "Vertex": {
+      "modified": 52,
+      "generated": 18
+     }
+    }
+   },
+   "parity_comparison": "7 lines, worst 8.84e-16, holds",
+   "native_test_seconds_at_8298b0e": 1.62,
+   "node_test_seconds_at_8298b0e": 3.91
+  },
+  {
+   "input": "internal M3x0.5 through",
+   "variant": "a",
+   "test": "internal_m3_through_a",
+   "node_verdict": "the module aborts after 51.1 s (Aborted(), RuntimeError: unreachable; peak resident memory 4,295,732 kB)",
+   "times": {
+    "native": {
+     "set_medians_ms": [
+      23722.0
+     ],
+     "median_ms": 23722.0,
+     "loads": [
+      "0.56"
+     ],
+     "error": "Partsmith's geometry kernel could not build the thread. A coarser pitch or a shorter thread may work.",
+     "errors_per_set": [
+      5
+     ],
+     "single_set": true,
+     "process": "thread-ends internal M3x0.5 through a"
+    },
+    "node": {
+     "set_medians_ms": [],
+     "median_ms": null,
+     "error": "not run under Node: its groove is wider than its pitch, which aborts the module; the Node test aborts after 51.1 s"
+    }
+   },
+   "verdict": "fails: Standard_OutOfMemory: Standard_MMgrRaw::Allocate(): malloc failed",
+   "native_parity_lines": {
+    "internal M3x0.5 through a result": "failed",
+    "internal M3x0.5 through a loft alone": "faces=170 edges=340 vertices=172 volume=54.14128442157464 area=625.3078177195554 min=[-1.7000001164079603, -1.7000001164079597, -0.7910577211353315] max=[1.7000001128481828, 1.7000001128481588, 20.791057721135356]"
+   },
+   "measurements": {
+    "test": "internal_m3_through_a",
+    "steps": {},
+    "openings": [],
+    "sealed": [],
+    "key": "internal M3x0.5 through a",
+    "widest_side": 0.5821152422706631,
+    "pitch": 0.5,
+    "overlap": 0.08211524227066314,
+    "verdict": "fails: the construction failed: Failed thread failed: Standard_OutOfMemory: Standard_MMgrRaw::Allocate(): malloc failed",
+    "failures": [
+     "failed: Failed thread failed: Standard_OutOfMemory: Standard_MMgrRaw::Allocate(): malloc failed",
+     "loft alone validity AsBuilt, open mesh edges Ok(0)"
+    ]
+   },
+   "parity_comparison": "0 lines (the Node test aborts the module)",
+   "native_test_seconds_at_8298b0e": 26.49,
+   "node_test_seconds_at_8298b0e": 51.07,
+   "node_peak_resident_kilobytes": 4295732
+  },
+  {
+   "input": "internal M3x0.5 through",
+   "variant": "b",
+   "test": "internal_m3_through_b",
+   "node_verdict": "passes",
+   "parity": "7 lines, worst 2.38e-14, holds",
+   "times": {
+    "native": {
+     "set_medians_ms": [
+      720.529,
+      775.964,
+      789.117
+     ],
+     "median_ms": 775.964,
+     "loads": [
+      "0.56",
+      "0.55",
+      "0.57"
+     ],
+     "polls": 24680,
+     "first_ms": 0.001788,
+     "first_most_ms": 0.00248,
+     "longest_ms": 40.454,
+     "longest_most_ms": 64.505,
+     "last_ms": 23.492,
+     "last_most_ms": 35.831,
+     "unpolled_ms": 40.454,
+     "unpolled_most_ms": 64.505,
+     "outside_ms": 0.861767,
+     "outside_most_ms": 1.21,
+     "check_set_4": {
+      "median_ms": 713.603,
+      "load": "0.59",
+      "against_median_percent": -8.0,
+      "polls": 24680,
+      "unpolled_ms": 39.818,
+      "unpolled_most_ms": 57.736
+     }
+    },
+    "node": {
+     "set_medians_ms": [
+      1544.0,
+      1663.0,
+      1726.0
+     ],
+     "median_ms": 1663.0,
+     "loads": [
+      "0.56",
+      "0.55",
+      "0.55"
+     ],
+     "polls": 24680,
+     "first_ms": 0.001788,
+     "first_most_ms": 0.002727,
+     "longest_ms": 71.236,
+     "longest_most_ms": 102.067,
+     "last_ms": 40.49,
+     "last_most_ms": 56.96,
+     "unpolled_ms": 71.236,
+     "unpolled_most_ms": 102.067,
+     "outside_ms": 1.22,
+     "outside_most_ms": 1.558,
+     "check_set_4": {
+      "median_ms": 1516.0,
+      "load": "0.55",
+      "against_median_percent": -8.8,
+      "polls": 24680,
+      "unpolled_ms": 70.091,
+      "unpolled_most_ms": 76.079
+     }
+    }
+   },
+   "verdict": "passes",
+   "native_parity_lines": {
+    "internal M3x0.5 through b loft": "faces=158 edges=316 vertices=160 volume=29.36623334269145 area=461.57463693993253 min=[-1.7000001000000684, -1.7000001048584477, 0.1249999] max=[1.700000098589988, 1.7000000974706946, 19.8750001]",
+    "internal M3x0.5 through b result": "faces=164 edges=410 vertices=248 volume=3227.782177965206 area=1674.046083517691 min=[-6.5, -6.5, -1e-7] max=[6.5, 6.5, 20.0000001]",
+    "internal M3x0.5 through b step 0": "faces=7 edges=15 vertices=10 volume=3198.41594462251 area=1573.469894906357 min=[-6.5, -6.5, 0.0] max=[6.5, 6.5, 20.0]",
+    "internal M3x0.5 through b step 1": "faces=164 edges=410 vertices=248 volume=3227.782177965206 area=1674.046083517691 min=[-6.5, -6.5, -1e-7] max=[6.5, 6.5, 20.0000001]",
+    "internal M3x0.5 through b slot": "faces=288 edges=823 vertices=536 volume=3025.2632713229737 area=1777.5078218579074 min=[-6.5, -6.5000001, -1e-7] max=[6.5, 6.5000001, 20.0000001]",
+    "internal M3x0.5 through b box": "faces=294 edges=839 vertices=546 volume=3025.4434295696697 area=1779.3076237826747 min=[-6.5, -6.5000001, -1e-7] max=[6.5, 6.5000001, 20.5]",
+    "internal M3x0.5 through b end box": "faces=292 edges=835 vertices=544 volume=3025.358549159031 area=1778.1013030172849 min=[-6.5, -6.5000001, -1e-7] max=[6.5, 6.5000001, 20.0000001]"
+   },
+   "measurements": {
+    "test": "internal_m3_through_b",
+    "steps": {
+     "0": {
+      "validity": "AsBuilt",
+      "solids": 1,
+      "volume": 3198.41594462251,
+      "expected": 3198.41594462251,
+      "gap": 0.0,
+      "target_faces_kept": 6,
+      "tool_faces_kept": 1
+     },
+     "1": {
+      "validity": "AsBuilt",
+      "solids": 1,
+      "volume": 3227.782177965206,
+      "expected": 3227.7821779652013,
+      "gap": 1.409e-15,
+      "target_faces_kept": 7,
+      "tool_faces_kept": 119
+     }
+    },
+    "openings": [
+     {
+      "height": 0.0,
+      "about": [
+       0.0,
+       0.0
+      ],
+      "opens": "Some(false)"
+     },
+     {
+      "height": 20.0,
+      "about": [
+       0.0,
+       0.0
+      ],
+      "opens": "Some(false)"
+     }
+    ],
+    "sealed": [],
+    "key": "internal M3x0.5 through b",
+    "widest_side": 0.4375,
+    "pitch": 0.5,
+    "overlap": 0.0,
+    "spec": "inner radius 1.429367061317363 depth 0.27063293868263705 inner width 0.125 outer width 0.4375 start 0.28125 turns 38.625 phase 3.1415926535897896",
+    "loft_validity": "AsBuilt",
+    "loft_open_mesh_edges": "Ok(0)",
+    "result_open_mesh_edges": "Ok(0)",
+    "crest": {
+     "radius": 1.429367061317363,
+     "edges": 78,
+     "deviation": 2.107e-08
+    },
+    "root": {
+     "radius": 1.7,
+     "edges": 156,
+     "deviation": 3.784e-08
+    },
+    "slot": {
+     "validity": "Ok(AsBuilt)",
+     "open_mesh_edges": "Some(Ok(0))"
+    },
+    "box": {
+     "validity": "Ok(AsBuilt)",
+     "open_mesh_edges": "Some(Ok(0))"
+    },
+    "slot_solids": 1,
+    "box_solids": 1,
+    "end_box": {
+     "validity": "Ok(AsBuilt)",
+     "open_mesh_edges": "Some(Ok(0))"
+    },
+    "end_box_solids": 1,
+    "end_face_images": {
+     "in_slot_result": 1,
+     "deleted_by_end_box_fuse": 1
+    },
+    "test_polls": {
+     "count": 24680,
+     "first": "1.128\u00b5s",
+     "longest": "57.022ms",
+     "last": "23.602ms",
+     "total": "798.764ms"
+    },
+    "verdict": "passes",
+    "history": {
+     "Edge EndEdge by GeneratedFromVertex, Modified": 1,
+     "Edge EndEdge by GeneratedFromVertex, Modified + Ruling by GeneratedFromVertex, Modified": 1,
+     "Edge EndEdge by Section, Modified": 2,
+     "Edge InnerLower by Section, Modified": 39,
+     "Edge InnerUpper by Section, Modified": 39,
+     "Edge OuterLower by Section, Modified": 78,
+     "Edge OuterUpper by Section, Modified": 78,
+     "Edge Ruling by GeneratedFromVertex, Modified": 75,
+     "Edge StartEdge by GeneratedFromVertex, Modified": 2,
+     "Edge StartEdge by Section, Modified": 2,
+     "Edge annulus Edge, Modified, Modified": 42,
+     "Edge base Edge, Modified, Modified": 12,
+     "Edge tool Edge without a role, Modified": 39,
+     "Face EndFace by GeneratedFace, Modified": 1,
+     "Face InnerFace by FirstShape, Modified": 39,
+     "Face LowerFlank by GeneratedFace, Modified": 39,
+     "Face StartFace by GeneratedFace, Modified": 1,
+     "Face UpperFlank by GeneratedFace, Modified": 39,
+     "Face annulus Face, Modified, Modified": 39,
+     "Face base Face, Modified, Modified": 6,
+     "Vertex EndVertex by Section, Modified": 4,
+     "Vertex OuterLower by Section, Generated + annulus Edge, Modified, Generated": 39,
+     "Vertex OuterUpper by Section, Generated + annulus Edge, Modified, Generated": 39,
+     "Vertex RulingVertex by Section, Modified": 152,
+     "Vertex StartVertex by Section, Modified": 4,
+     "Vertex annulus Vertex, Modified, Modified": 2,
+     "Vertex base Vertex, Modified, Modified": 8
+    },
+    "history_by_last_step": {
+     "Edge": {
+      "modified": 410
+     },
+     "Face": {
+      "modified": 164
+     },
+     "Vertex": {
+      "modified": 170,
+      "generated": 78
+     }
+    }
+   },
+   "parity_comparison": "7 lines, worst 2.38e-14, holds",
+   "native_test_seconds_at_8298b0e": 7.87,
+   "node_test_seconds_at_8298b0e": 11.44
+  },
+  {
+   "input": "cap M30x2",
+   "variant": "a",
+   "test": "cap_a",
+   "node_verdict": "passes",
+   "parity": "5 lines, worst 6.51e-12, holds",
+   "times": {
+    "native": {
+     "set_medians_ms": [
+      265.787,
+      264.999,
+      277.932
+     ],
+     "median_ms": 265.787,
+     "loads": [
+      "0.56",
+      "0.55",
+      "0.57"
+     ],
+     "polls": 5240,
+     "first_ms": 0.001022,
+     "first_most_ms": 0.002093,
+     "longest_ms": 5.864,
+     "longest_most_ms": 9.4,
+     "last_ms": 5.006,
+     "last_most_ms": 6.781,
+     "unpolled_ms": 5.864,
+     "unpolled_most_ms": 9.4,
+     "outside_ms": 0.173196,
+     "outside_most_ms": 0.25542,
+     "check_set_4": {
+      "median_ms": 258.735,
+      "load": "0.59",
+      "against_median_percent": -2.7,
+      "polls": 5240,
+      "unpolled_ms": 5.815,
+      "unpolled_most_ms": 6.333
+     }
+    },
+    "node": {
+     "set_medians_ms": [
+      569.173,
+      592.737,
+      602.665
+     ],
+     "median_ms": 592.737,
+     "loads": [
+      "0.56",
+      "0.55",
+      "0.55"
+     ],
+     "polls": 5240,
+     "first_ms": 0.00133,
+     "first_most_ms": 0.002441,
+     "longest_ms": 14.646,
+     "longest_most_ms": 19.158,
+     "last_ms": 8.41,
+     "last_most_ms": 13.79,
+     "unpolled_ms": 14.646,
+     "unpolled_most_ms": 19.158,
+     "outside_ms": 0.296944,
+     "outside_most_ms": 0.367376,
+     "check_set_4": {
+      "median_ms": 569.547,
+      "load": "0.55",
+      "against_median_percent": -3.9,
+      "polls": 5240,
+      "unpolled_ms": 12.964,
+      "unpolled_most_ms": 16.138
+     }
+    }
+   },
+   "verdict": "passes",
+   "native_parity_lines": {
+    "cap M30x2 a loft": "faces=34 edges=68 vertices=36 volume=691.7991632189503 area=3099.7319894829047 min=[-15.200000109991139, -15.200000109991134, -2.7500000999999994] max=[15.200000101121274, 15.200000101121207, 14.750000100000006]",
+    "cap M30x2 a result": "faces=37 edges=89 vertices=54 volume=6136.896273770266 area=5695.309660614714 min=[-18.0000001, -18.0000001, -1.0000795529614405e-7] max=[18.0000001, 18.0000001, 14.000000100000008]",
+    "cap M30x2 a step 0": "faces=37 edges=89 vertices=54 volume=6136.896273770266 area=5695.309660614714 min=[-18.0000001, -18.0000001, -1.0000795529614405e-7] max=[18.0000001, 18.0000001, 14.000000100000008]",
+    "cap M30x2 a slot": "faces=62 edges=172 vertices=111 volume=6055.0296478248265 area=5714.232336496284 min=[-18.0000001, -18.0000001, -1.1568751311145644e-7] max=[18.0000001, 18.0000001, 14.000000100000008]",
+    "cap M30x2 a box": "faces=68 edges=188 vertices=121 volume=6055.5709305920645 area=5718.520512303014 min=[-18.0000001, -18.0000001, -0.5] max=[18.0000001, 18.0000001, 14.000000100000008]"
+   },
+   "measurements": {
+    "test": "cap_a",
+    "steps": {
+     "0": {
+      "validity": "AsBuilt",
+      "solids": 1,
+      "volume": 6136.896273770266,
+      "expected": 6136.896155961284,
+      "gap": 1.92e-08,
+      "target_faces_kept": 5,
+      "tool_faces_kept": 26
+     }
+    },
+    "openings": [
+     {
+      "height": 0.0,
+      "about": [
+       0.0,
+       0.0
+      ],
+      "opens": "Some(true)"
+     }
+    ],
+    "sealed": [
+     {
+      "height": 14.0,
+      "about": [
+       0.0,
+       0.0
+      ],
+      "reached": "Some(true)"
+     }
+    ],
+    "key": "cap M30x2 a",
+    "widest_side": 1.4999999999999993,
+    "pitch": 2.0,
+    "overlap": 0.0,
+    "spec": "inner radius 14.117468245269452 depth 1.0825317547305477 inner width 1.4999999999999993 outer width 0.25 start -2.7499999999999996 turns 8.0 phase 0.7853981633974456",
+    "loft_validity": "AsBuilt",
+    "loft_open_mesh_edges": "Ok(0)",
+    "result_open_mesh_edges": "Ok(0)",
+    "crest": {
+     "radius": 14.117468245269452,
+     "edges": 29,
+     "deviation": 2.074e-08
+    },
+    "root": {
+     "radius": 15.2,
+     "edges": 15,
+     "deviation": 2.262e-08
+    },
+    "slot": {
+     "validity": "Ok(AsBuilt)",
+     "open_mesh_edges": "Some(Ok(0))"
+    },
+    "box": {
+     "validity": "Ok(AsBuilt)",
+     "open_mesh_edges": "Some(Ok(0))"
+    },
+    "slot_solids": 1,
+    "box_solids": 1,
+    "test_polls": {
+     "count": 5240,
+     "first": "716.000ns",
+     "longest": "9.705ms",
+     "last": "5.268ms",
+     "total": "291.255ms"
+    },
+    "verdict": "passes",
+    "history": {
+     "Edge EndEdge by GeneratedFromVertex, Modified": 1,
+     "Edge EndEdge by Section, Modified": 2,
+     "Edge EndFace by GeneratedFace, Generated + base Face, Generated": 1,
+     "Edge InnerFace by FirstShape, Generated + base Face, Generated": 1,
+     "Edge InnerLower by Section, Modified": 14,
+     "Edge InnerUpper by Section, Modified": 15,
+     "Edge LowerFlank by GeneratedFace, Generated + base Face, Generated": 1,
+     "Edge OuterFace by LastShape, Generated + base Face, Generated": 3,
+     "Edge OuterLower by Section, Modified": 7,
+     "Edge OuterUpper by Section, Modified": 8,
+     "Edge Ruling by GeneratedFromVertex, Modified": 12,
+     "Edge StartEdge by GeneratedFromVertex, Modified": 1,
+     "Edge UpperFlank by GeneratedFace, Generated + base Face, Generated": 2,
+     "Edge base Edge, Modified": 13,
+     "Edge tool Edge without a role, Modified": 8,
+     "Face EndFace by GeneratedFace, Modified": 1,
+     "Face InnerFace by FirstShape, Modified": 2,
+     "Face LowerFlank by GeneratedFace, Modified": 7,
+     "Face OuterFace by LastShape, Modified": 8,
+     "Face UpperFlank by GeneratedFace, Modified": 8,
+     "Face base Face, Modified": 11,
+     "Vertex EndEdge by Section, Generated + base Face, Generated": 2,
+     "Vertex EndVertex by Section, Modified": 2,
+     "Vertex InnerLower by Section, Generated + base Edge, Generated": 8,
+     "Vertex InnerUpper by Section, Generated + base Edge, Generated": 8,
+     "Vertex InnerUpper by Section, Generated + base Face, Generated": 1,
+     "Vertex OuterLower by Section, Generated + base Face, Generated": 1,
+     "Vertex OuterUpper by Section, Generated + base Face, Generated": 2,
+     "Vertex RulingVertex by Section, Modified": 26,
+     "Vertex base Edge, Generated + tool Edge without a role, Generated": 1,
+     "Vertex base Face, Generated + tool Edge without a role, Generated": 1,
+     "Vertex base Vertex, Modified": 2
+    },
+    "history_by_last_step": {
+     "Edge": {
+      "modified": 81,
+      "generated": 8
+     },
+     "Face": {
+      "modified": 37
+     },
+     "Vertex": {
+      "generated": 24,
+      "modified": 30
+     }
+    }
+   },
+   "parity_comparison": "5 lines, worst 6.51e-12, holds",
+   "native_test_seconds_at_8298b0e": 1.6,
+   "node_test_seconds_at_8298b0e": 3.48
+  },
+  {
+   "input": "cap M30x2",
+   "variant": "b",
+   "test": "cap_b",
+   "node_verdict": "passes",
+   "parity": "7 lines, worst 2.61e-15, holds",
+   "times": {
+    "native": {
+     "set_medians_ms": [
+      119.23,
+      121.016,
+      134.411
+     ],
+     "median_ms": 121.016,
+     "loads": [
+      "0.56",
+      "0.55",
+      "0.57"
+     ],
+     "polls": 3518,
+     "first_ms": 0.000926,
+     "first_most_ms": 0.001336,
+     "longest_ms": 4.017,
+     "longest_most_ms": 6.286,
+     "last_ms": 3.1,
+     "last_most_ms": 4.871,
+     "unpolled_ms": 4.017,
+     "unpolled_most_ms": 6.286,
+     "outside_ms": 0.128244,
+     "outside_most_ms": 0.252587,
+     "check_set_4": {
+      "median_ms": 119.892,
+      "load": "0.59",
+      "against_median_percent": -0.9,
+      "polls": 3518,
+      "unpolled_ms": 3.869,
+      "unpolled_most_ms": 3.932
+     }
+    },
+    "node": {
+     "set_medians_ms": [
+      266.885,
+      251.546,
+      260.554
+     ],
+     "median_ms": 260.554,
+     "loads": [
+      "0.56",
+      "0.55",
+      "0.55"
+     ],
+     "polls": 3518,
+     "first_ms": 0.000828,
+     "first_most_ms": 0.001422,
+     "longest_ms": 8.591,
+     "longest_most_ms": 13.915,
+     "last_ms": 5.243,
+     "last_most_ms": 8.432,
+     "unpolled_ms": 8.591,
+     "unpolled_most_ms": 13.915,
+     "outside_ms": 0.180737,
+     "outside_most_ms": 0.237498,
+     "check_set_4": {
+      "median_ms": 256.111,
+      "load": "0.55",
+      "against_median_percent": -1.7,
+      "polls": 3518,
+      "unpolled_ms": 8.44,
+      "unpolled_most_ms": 8.614
+     }
+    }
+   },
+   "verdict": "passes",
+   "native_parity_lines": {
+    "cap M30x2 b loft": "faces=22 edges=44 vertices=24 volume=522.3249523928769 area=2045.6850814527027 min=[-15.200000100000446, -15.200000099340647, 0.4999999] max=[15.200000097985786, 15.200000077384965, 11.500000100000001]",
+    "cap M30x2 b result": "faces=26 edges=61 vertices=38 volume=6062.586428851552 area=5264.875073586165 min=[-18.0, -18.0, -1e-7] max=[18.0, 18.0, 14.0]",
+    "cap M30x2 b step 0": "faces=5 edges=6 vertices=4 volume=5540.261476458672 area=4765.167736964998 min=[-18.0, -18.0, 0.0] max=[18.0, 18.0, 14.0]",
+    "cap M30x2 b step 1": "faces=26 edges=61 vertices=38 volume=6062.586428851552 area=5264.875073586165 min=[-18.0, -18.0, -1e-7] max=[18.0, 18.0, 14.0]",
+    "cap M30x2 b slot": "faces=48 edges=132 vertices=86 volume=5984.105411124829 area=5286.3365720799375 min=[-18.0, -18.0, -1e-7] max=[18.0, 18.0000001, 14.0]",
+    "cap M30x2 b box": "faces=54 edges=148 vertices=96 volume=5984.64667711808 area=5290.624747886662 min=[-18.0, -18.0, -0.5] max=[18.0, 18.0000001, 14.0]",
+    "cap M30x2 b end box": "faces=52 edges=144 vertices=94 volume=5985.726467074767 area=5292.00048986717 min=[-18.0, -18.0, -1e-7] max=[18.0, 18.0000001, 14.0]"
+   },
+   "measurements": {
+    "test": "cap_b",
+    "steps": {
+     "0": {
+      "validity": "AsBuilt",
+      "solids": 1,
+      "volume": 5540.261476458672,
+      "expected": 5540.261476458672,
+      "gap": 0.0,
+      "target_faces_kept": 4,
+      "tool_faces_kept": 2
+     },
+     "1": {
+      "validity": "AsBuilt",
+      "solids": 1,
+      "volume": 6062.586428851552,
+      "expected": 6062.5864288515495,
+      "gap": 4.501e-16,
+      "target_faces_kept": 5,
+      "tool_faces_kept": 17
+     }
+    },
+    "openings": [
+     {
+      "height": 0.0,
+      "about": [
+       0.0,
+       0.0
+      ],
+      "opens": "Some(false)"
+     }
+    ],
+    "sealed": [
+     {
+      "height": 14.0,
+      "about": [
+       0.0,
+       0.0
+      ],
+      "reached": "Some(false)"
+     }
+    ],
+    "key": "cap M30x2 b",
+    "widest_side": 1.75,
+    "pitch": 2.0,
+    "overlap": 0.0,
+    "spec": "inner radius 14.117468245269452 depth 1.0825317547305482 inner width 0.5 outer width 1.75 start 1.125 turns 4.625 phase 3.141592653589793",
+    "loft_validity": "AsBuilt",
+    "loft_open_mesh_edges": "Ok(0)",
+    "result_open_mesh_edges": "Ok(0)",
+    "crest": {
+     "radius": 14.117468245269452,
+     "edges": 10,
+     "deviation": 1.988e-08
+    },
+    "root": {
+     "radius": 15.2,
+     "edges": 20,
+     "deviation": 2.14e-08
+    },
+    "slot": {
+     "validity": "Ok(AsBuilt)",
+     "open_mesh_edges": "Some(Ok(0))"
+    },
+    "box": {
+     "validity": "Ok(AsBuilt)",
+     "open_mesh_edges": "Some(Ok(0))"
+    },
+    "slot_solids": 1,
+    "box_solids": 1,
+    "end_box": {
+     "validity": "Ok(AsBuilt)",
+     "open_mesh_edges": "Some(Ok(0))"
+    },
+    "end_box_solids": 1,
+    "end_face_images": {
+     "in_slot_result": 1,
+     "deleted_by_end_box_fuse": 1
+    },
+    "test_polls": {
+     "count": 3518,
+     "first": "679.000ns",
+     "longest": "4.337ms",
+     "last": "3.457ms",
+     "total": "135.159ms"
+    },
+    "verdict": "passes",
+    "history": {
+     "Edge EndEdge by GeneratedFromVertex, Modified": 1,
+     "Edge EndEdge by GeneratedFromVertex, Modified + Ruling by GeneratedFromVertex, Modified": 1,
+     "Edge EndEdge by Section, Modified": 2,
+     "Edge InnerLower by Section, Modified": 5,
+     "Edge InnerUpper by Section, Modified": 5,
+     "Edge OuterLower by Section, Modified": 10,
+     "Edge OuterUpper by Section, Modified": 10,
+     "Edge Ruling by GeneratedFromVertex, Modified": 7,
+     "Edge StartEdge by GeneratedFromVertex, Modified": 2,
+     "Edge StartEdge by Section, Modified": 2,
+     "Edge annulus Edge, Modified, Modified": 8,
+     "Edge base Edge, Modified, Modified": 3,
+     "Edge tool Edge without a role, Modified": 5,
+     "Face EndFace by GeneratedFace, Modified": 1,
+     "Face InnerFace by FirstShape, Modified": 5,
+     "Face LowerFlank by GeneratedFace, Modified": 5,
+     "Face StartFace by GeneratedFace, Modified": 1,
+     "Face UpperFlank by GeneratedFace, Modified": 5,
+     "Face annulus Face, Modified, Modified": 5,
+     "Face annulus Face, Modified, Modified + base Face, Modified, Modified": 1,
+     "Face base Face, Modified, Modified": 3,
+     "Vertex EndVertex by Section, Modified": 4,
+     "Vertex OuterLower by Section, Generated + annulus Edge, Modified, Generated": 5,
+     "Vertex OuterUpper by Section, Generated + annulus Edge, Modified, Generated": 5,
+     "Vertex RulingVertex by Section, Modified": 16,
+     "Vertex StartVertex by Section, Modified": 4,
+     "Vertex annulus Vertex, Modified, Modified": 2,
+     "Vertex base Vertex, Modified, Modified": 2
+    },
+    "history_by_last_step": {
+     "Edge": {
+      "modified": 61
+     },
+     "Face": {
+      "modified": 26
+     },
+     "Vertex": {
+      "modified": 28,
+      "generated": 10
+     }
+    }
+   },
+   "parity_comparison": "7 lines, worst 2.61e-15, holds",
+   "native_test_seconds_at_8298b0e": 0.95,
+   "node_test_seconds_at_8298b0e": 2.46
+  },
+  {
+   "input": "counterbore M8x1.25",
+   "variant": "a",
+   "test": "counterbore_a",
+   "node_verdict": "passes",
+   "parity": "5 lines, worst 1.49e-12, holds",
+   "times": {
+    "native": {
+     "set_medians_ms": [
+      325.956,
+      330.204,
+      327.091
+     ],
+     "median_ms": 327.091,
+     "loads": [
+      "0.56",
+      "0.55",
+      "0.57"
+     ],
+     "polls": 6616,
+     "first_ms": 0.000953,
+     "first_most_ms": 0.001738,
+     "longest_ms": 8.681,
+     "longest_most_ms": 11.75,
+     "last_ms": 6.862,
+     "last_most_ms": 7.189,
+     "unpolled_ms": 8.681,
+     "unpolled_most_ms": 11.75,
+     "outside_ms": 0.234737,
+     "outside_most_ms": 0.278717,
+     "check_set_4": {
+      "median_ms": 336.039,
+      "load": "0.59",
+      "against_median_percent": 2.7,
+      "polls": 6616,
+      "unpolled_ms": 8.977,
+      "unpolled_most_ms": 9.151
+     }
+    },
+    "node": {
+     "set_medians_ms": [
+      1045.0,
+      677.259,
+      716.831
+     ],
+     "median_ms": 716.831,
+     "loads": [
+      "0.56",
+      "0.55",
+      "0.55"
+     ],
+     "polls": 6616,
+     "first_ms": 0.000964,
+     "first_most_ms": 0.001796,
+     "longest_ms": 19.703,
+     "longest_most_ms": 31.288,
+     "last_ms": 13.028,
+     "last_most_ms": 18.547,
+     "unpolled_ms": 19.703,
+     "unpolled_most_ms": 31.288,
+     "outside_ms": 0.344096,
+     "outside_most_ms": 0.457264,
+     "check_set_4": {
+      "median_ms": 699.199,
+      "load": "0.55",
+      "against_median_percent": -2.5,
+      "polls": 6616,
+      "unpolled_ms": 19.531,
+      "unpolled_most_ms": 20.173
+     }
+    }
+   },
+   "verdict": "passes",
+   "native_parity_lines": {
+    "counterbore M8x1.25 a loft": "faces=50 edges=100 vertices=52 volume=133.3684219059282 area=828.6780622085745 min=[-4.200000102763229, -4.200000109996602, -1.7900053153517015] max=[4.200000098997289, 4.200000096055375, 13.79000531535171]",
+    "counterbore M8x1.25 a result": "faces=52 edges=128 vertices=79 volume=9742.320009705069 area=3831.1831575305932 min=[-12.0000001, -12.0000001, -1.0000149203566168e-7] max=[12.0000001, 12.0000001, 20.0]",
+    "counterbore M8x1.25 a step 0": "faces=52 edges=128 vertices=79 volume=9742.320009705069 area=3831.1831575305932 min=[-12.0000001, -12.0000001, -1.0000149203566168e-7] max=[12.0000001, 12.0000001, 20.0]",
+    "counterbore M8x1.25 a slot": "faces=89 edges=251 vertices=164 volume=9544.344869268132 area=3965.259695784041 min=[-12.0000001, -12.0000001, -1.1288101748181391e-7] max=[12.0000001, 12.0000001, 20.0]",
+    "counterbore M8x1.25 a box": "faces=95 edges=267 vertices=174 volume=9544.714012887236 area=3968.3720878255904 min=[-12.0000001, -12.0000001, -1.1288101748181391e-7] max=[12.0000001, 12.0000001, 20.0]"
+   },
+   "measurements": {
+    "test": "counterbore_a",
+    "steps": {
+     "0": {
+      "validity": "AsBuilt",
+      "solids": 1,
+      "volume": 9742.320009705069,
+      "expected": 9742.320066409527,
+      "gap": 5.82e-09,
+      "target_faces_kept": 9,
+      "tool_faces_kept": 33
+     }
+    },
+    "openings": [
+     {
+      "height": 0.0,
+      "about": [
+       0.0,
+       0.0
+      ],
+      "opens": "Some(true)"
+     },
+     {
+      "height": 12.0,
+      "about": [
+       0.0,
+       0.0
+      ],
+      "opens": "Some(true)"
+     }
+    ],
+    "sealed": [],
+    "key": "counterbore M8x1.25 a",
+    "widest_side": 1.0800104307034015,
+    "pitch": 1.25,
+    "overlap": 0.0,
+    "spec": "inner radius 3.4 depth 0.8000000000000003 inner width 1.0800104307034015 outer width 0.15625 start -1.7900052153517008 turns 11.6 phase 3.29867228626928",
+    "loft_validity": "AsBuilt",
+    "loft_open_mesh_edges": "Ok(0)",
+    "result_open_mesh_edges": "Ok(0)",
+    "crest": {
+     "radius": 3.4,
+     "edges": 41,
+     "deviation": 8.171e-08
+    },
+    "root": {
+     "radius": 4.2,
+     "edges": 21,
+     "deviation": 6.25e-09
+    },
+    "slot": {
+     "validity": "Ok(AsBuilt)",
+     "open_mesh_edges": "Some(Ok(0))"
+    },
+    "box": {
+     "validity": "Ok(AsBuilt)",
+     "open_mesh_edges": "Some(Ok(0))"
+    },
+    "slot_solids": 1,
+    "box_solids": 1,
+    "test_polls": {
+     "count": 6616,
+     "first": "638.000ns",
+     "longest": "10.976ms",
+     "last": "7.412ms",
+     "total": "342.703ms"
+    },
+    "verdict": "passes",
+    "history": {
+     "Edge InnerLower by Section, Modified": 21,
+     "Edge InnerUpper by Section, Modified": 20,
+     "Edge LowerFlank by GeneratedFace, Generated + base Face, Generated": 3,
+     "Edge OuterFace by LastShape, Generated + base Face, Generated": 3,
+     "Edge OuterLower by Section, Modified": 10,
+     "Edge OuterUpper by Section, Modified": 11,
+     "Edge Ruling by GeneratedFromVertex, Modified": 19,
+     "Edge StartEdge by GeneratedFromVertex, Modified": 1,
+     "Edge UpperFlank by GeneratedFace, Generated + base Face, Generated": 2,
+     "Edge base Edge, Modified": 28,
+     "Edge tool Edge without a role, Modified": 10,
+     "Face LowerFlank by GeneratedFace, Modified": 11,
+     "Face OuterFace by LastShape, Modified": 11,
+     "Face UpperFlank by GeneratedFace, Modified": 11,
+     "Face base Face, Modified": 19,
+     "Vertex InnerLower by Section, Generated + base Edge, Generated": 12,
+     "Vertex InnerUpper by Section, Generated + base Edge, Generated": 11,
+     "Vertex OuterLower by Section, Generated + base Face, Generated": 2,
+     "Vertex OuterUpper by Section, Generated + base Face, Generated": 2,
+     "Vertex Ruling by GeneratedFromVertex, Generated + base Face, Generated": 1,
+     "Vertex RulingVertex by Section, Modified": 39,
+     "Vertex base Face, Generated + tool Edge without a role, Generated": 1,
+     "Vertex base Vertex, Modified": 11
+    },
+    "history_by_last_step": {
+     "Edge": {
+      "modified": 120,
+      "generated": 8
+     },
+     "Face": {
+      "modified": 52
+     },
+     "Vertex": {
+      "generated": 29,
+      "modified": 50
+     }
+    }
+   },
+   "parity_comparison": "5 lines, worst 1.49e-12, holds",
+   "native_test_seconds_at_8298b0e": 1.85,
+   "node_test_seconds_at_8298b0e": 4.7
+  },
+  {
+   "input": "counterbore M8x1.25",
+   "variant": "b",
+   "test": "counterbore_b",
+   "node_verdict": "passes",
+   "parity": "7 lines, worst 8.84e-16, holds",
+   "times": {
+    "native": {
+     "set_medians_ms": [
+      178.968,
+      180.946,
+      179.929
+     ],
+     "median_ms": 179.929,
+     "loads": [
+      "0.56",
+      "0.55",
+      "0.57"
+     ],
+     "polls": 5168,
+     "first_ms": 0.00114,
+     "first_most_ms": 0.0019,
+     "longest_ms": 6.333,
+     "longest_most_ms": 7.261,
+     "last_ms": 5.513,
+     "last_most_ms": 6.163,
+     "unpolled_ms": 6.333,
+     "unpolled_most_ms": 7.261,
+     "outside_ms": 0.202165,
+     "outside_most_ms": 0.277871,
+     "check_set_4": {
+      "median_ms": 183.017,
+      "load": "0.59",
+      "against_median_percent": 1.7,
+      "polls": 5168,
+      "unpolled_ms": 6.304,
+      "unpolled_most_ms": 6.33
+     }
+    },
+    "node": {
+     "set_medians_ms": [
+      592.702,
+      371.904,
+      604.874
+     ],
+     "median_ms": 592.702,
+     "loads": [
+      "0.56",
+      "0.55",
+      "0.55"
+     ],
+     "polls": 5168,
+     "first_ms": 0.001266,
+     "first_most_ms": 0.001576,
+     "longest_ms": 22.095,
+     "longest_most_ms": 24.905,
+     "last_ms": 12.522,
+     "last_most_ms": 13.552,
+     "unpolled_ms": 22.095,
+     "unpolled_most_ms": 24.905,
+     "outside_ms": 0.317442,
+     "outside_most_ms": 0.546455,
+     "check_set_4": {
+      "median_ms": 392.096,
+      "load": "0.55",
+      "against_median_percent": -33.8,
+      "polls": 5168,
+      "unpolled_ms": 13.925,
+      "unpolled_most_ms": 14.621
+     }
+    }
+   },
+   "verdict": "passes",
+   "native_parity_lines": {
+    "counterbore M8x1.25 b loft": "faces=38 edges=76 vertices=40 volume=96.48000177126983 area=607.3942231982335 min=[-4.200000100032393, -4.200000105231745, 0.3124999] max=[4.200000099726798, 4.200000104705731, 11.6875001]",
+    "counterbore M8x1.25 b result": "faces=46 edges=113 vertices=70 volume=9719.96334865218 area=3762.2871088586085 min=[-12.0, -12.0, -1e-7] max=[12.0, 12.0, 20.0]",
+    "counterbore M8x1.25 b step 0": "faces=9 edges=18 vertices=12 volume=9623.483346880914 area=3629.6955278652604 min=[-12.0, -12.0, 0.0] max=[12.0, 12.0, 20.0]",
+    "counterbore M8x1.25 b step 1": "faces=46 edges=113 vertices=70 volume=9719.96334865218 area=3762.2871088586085 min=[-12.0, -12.0, -1e-7] max=[12.0, 12.0, 20.0]",
+    "counterbore M8x1.25 b slot": "faces=77 edges=215 vertices=140 volume=9524.079950222647 area=3900.917861438573 min=[-12.0, -12.0000001, -1e-7] max=[12.0, 12.0000001, 20.0]",
+    "counterbore M8x1.25 b box": "faces=83 edges=231 vertices=150 volume=9524.44909577846 area=3904.03025348012 min=[-12.0, -12.0000001, -1e-7] max=[12.0, 12.0000001, 20.0]",
+    "counterbore M8x1.25 b end box": "faces=81 edges=227 vertices=148 volume=9524.708032507284 area=3903.46971208679 min=[-12.0, -12.0000001, -1e-7] max=[12.0, 12.0000001, 20.0]"
+   },
+   "measurements": {
+    "test": "counterbore_b",
+    "steps": {
+     "0": {
+      "validity": "AsBuilt",
+      "solids": 1,
+      "volume": 9623.483346880914,
+      "expected": 9623.483346880912,
+      "gap": 1.89e-16,
+      "target_faces_kept": 8,
+      "tool_faces_kept": 1
+     },
+     "1": {
+      "validity": "AsBuilt",
+      "solids": 1,
+      "volume": 9719.96334865218,
+      "expected": 9719.963348652183,
+      "gap": 3.743e-16,
+      "target_faces_kept": 9,
+      "tool_faces_kept": 29
+     }
+    },
+    "openings": [
+     {
+      "height": 0.0,
+      "about": [
+       0.0,
+       0.0
+      ],
+      "opens": "Some(false)"
+     },
+     {
+      "height": 12.0,
+      "about": [
+       0.0,
+       0.0
+      ],
+      "opens": "Some(false)"
+     }
+    ],
+    "sealed": [],
+    "key": "counterbore M8x1.25 b",
+    "widest_side": 1.09375,
+    "pitch": 1.25,
+    "overlap": 0.0,
+    "spec": "inner radius 3.5234176532934076 depth 0.6765823467065926 inner width 0.3125 outer width 1.09375 start 0.703125 turns 8.225 phase 5.654866776461624",
+    "loft_validity": "AsBuilt",
+    "loft_open_mesh_edges": "Ok(0)",
+    "result_open_mesh_edges": "Ok(0)",
+    "crest": {
+     "radius": 3.5234176532934076,
+     "edges": 18,
+     "deviation": 5.195e-08
+    },
+    "root": {
+     "radius": 4.2,
+     "edges": 36,
+     "deviation": 6.116e-09
+    },
+    "slot": {
+     "validity": "Ok(AsBuilt)",
+     "open_mesh_edges": "Some(Ok(0))"
+    },
+    "box": {
+     "validity": "Ok(AsBuilt)",
+     "open_mesh_edges": "Some(Ok(0))"
+    },
+    "slot_solids": 1,
+    "box_solids": 1,
+    "end_box": {
+     "validity": "Ok(AsBuilt)",
+     "open_mesh_edges": "Some(Ok(0))"
+    },
+    "end_box_solids": 1,
+    "end_face_images": {
+     "in_slot_result": 1,
+     "deleted_by_end_box_fuse": 1
+    },
+    "test_polls": {
+     "count": 5168,
+     "first": "611.000ns",
+     "longest": "6.983ms",
+     "last": "5.691ms",
+     "total": "187.207ms"
+    },
+    "verdict": "passes",
+    "history": {
+     "Edge EndEdge by GeneratedFromVertex, Modified": 1,
+     "Edge EndEdge by GeneratedFromVertex, Modified + Ruling by GeneratedFromVertex, Modified": 1,
+     "Edge EndEdge by Section, Modified": 2,
+     "Edge InnerLower by Section, Modified": 9,
+     "Edge InnerUpper by Section, Modified": 9,
+     "Edge OuterLower by Section, Modified": 18,
+     "Edge OuterUpper by Section, Modified": 18,
+     "Edge Ruling by GeneratedFromVertex, Modified": 15,
+     "Edge StartEdge by GeneratedFromVertex, Modified": 2,
+     "Edge StartEdge by Section, Modified": 2,
+     "Edge annulus Edge, Modified, Modified": 12,
+     "Edge base Edge, Modified, Modified": 15,
+     "Edge tool Edge without a role, Modified": 9,
+     "Face EndFace by GeneratedFace, Modified": 1,
+     "Face InnerFace by FirstShape, Modified": 9,
+     "Face LowerFlank by GeneratedFace, Modified": 9,
+     "Face StartFace by GeneratedFace, Modified": 1,
+     "Face UpperFlank by GeneratedFace, Modified": 9,
+     "Face annulus Face, Modified, Modified": 9,
+     "Face base Face, Modified, Modified": 8,
+     "Vertex EndVertex by Section, Modified": 4,
+     "Vertex OuterLower by Section, Generated + annulus Edge, Modified, Generated": 9,
+     "Vertex OuterUpper by Section, Generated + annulus Edge, Modified, Generated": 9,
+     "Vertex RulingVertex by Section, Modified": 32,
+     "Vertex StartVertex by Section, Modified": 4,
+     "Vertex annulus Vertex, Modified, Modified": 2,
+     "Vertex base Vertex, Modified, Modified": 10
+    },
+    "history_by_last_step": {
+     "Edge": {
+      "modified": 113
+     },
+     "Face": {
+      "modified": 46
+     },
+     "Vertex": {
+      "modified": 52,
+      "generated": 18
+     }
+    }
+   },
+   "parity_comparison": "7 lines, worst 8.84e-16, holds",
+   "native_test_seconds_at_8298b0e": 1.47,
+   "node_test_seconds_at_8298b0e": 3.68
+  },
+  {
+   "input": "plate 4 x M3x0.5",
+   "variant": "a",
+   "test": "plate_a",
+   "node_verdict": "the module aborts after 50.7 s (Aborted(), RuntimeError: unreachable; peak resident memory 4,328,480 kB)",
+   "times": {
+    "native": {
+     "set_medians_ms": [
+      34671.0
+     ],
+     "median_ms": 34671.0,
+     "loads": [
+      "0.58"
+     ],
+     "error": "Partsmith's geometry kernel could not build the thread. A coarser pitch or a shorter thread may work.",
+     "errors_per_set": [
+      5
+     ],
+     "single_set": true,
+     "process": "thread-ends plate 4 x M3x0.5 a"
+    },
+    "node": {
+     "set_medians_ms": [],
+     "median_ms": null,
+     "error": "not run under Node: its groove is wider than its pitch, which aborts the module; the Node test aborts after 50.7 s"
+    }
+   },
+   "verdict": "fails: Standard_OutOfMemory: Standard_MMgrRaw::Allocate(): malloc failed",
+   "native_parity_lines": {
+    "plate 4 x M3x0.5 a result": "failed",
+    "plate 4 x M3x0.5 a loft alone": "faces=42 edges=84 vertices=44 volume=12.890782005136888 area=149.1038246829584 min=[-1.700000116407942, -1.7000001164079448, 1.2089422788646684] max=[1.7000001128481628, 1.7000001128481494, 6.791057721135338]"
+   },
+   "measurements": {
+    "test": "plate_a",
+    "steps": {},
+    "openings": [],
+    "sealed": [],
+    "key": "plate 4 x M3x0.5 a",
+    "widest_side": 0.5821152422706631,
+    "pitch": 0.5,
+    "overlap": 0.08211524227066314,
+    "verdict": "fails: the construction failed: Failed thread failed: Standard_OutOfMemory: Standard_MMgrRaw::Allocate(): malloc failed",
+    "failures": [
+     "failed: Failed thread failed: Standard_OutOfMemory: Standard_MMgrRaw::Allocate(): malloc failed",
+     "loft alone validity AsBuilt, open mesh edges Ok(0)"
+    ]
+   },
+   "parity_comparison": "0 lines (the Node test aborts the module)",
+   "native_test_seconds_at_8298b0e": 39.22,
+   "node_test_seconds_at_8298b0e": 50.68,
+   "node_peak_resident_kilobytes": 4328480
+  },
+  {
+   "input": "plate 4 x M3x0.5",
+   "variant": "b",
+   "test": "plate_b",
+   "node_verdict": "passes",
+   "parity": "7 lines, worst 7.05e-15, holds",
+   "times": {
+    "native": {
+     "set_medians_ms": [
+      525.244,
+      525.513,
+      524.157
+     ],
+     "median_ms": 525.244,
+     "loads": [
+      "0.56",
+      "0.55",
+      "0.57"
+     ],
+     "polls": 14773,
+     "first_ms": 0.001581,
+     "first_most_ms": 0.002247,
+     "longest_ms": 15.095,
+     "longest_most_ms": 18.732,
+     "last_ms": 22.429,
+     "last_most_ms": 30.785,
+     "unpolled_ms": 22.429,
+     "unpolled_most_ms": 30.785,
+     "outside_ms": 0.545609,
+     "outside_most_ms": 0.687482,
+     "check_set_4": {
+      "median_ms": 555.438,
+      "load": "0.59",
+      "against_median_percent": 5.7,
+      "polls": 14773,
+      "unpolled_ms": 22.655,
+      "unpolled_most_ms": 25.033
+     }
+    },
+    "node": {
+     "set_medians_ms": [
+      1136.0,
+      1074.0,
+      1148.0
+     ],
+     "median_ms": 1136.0,
+     "loads": [
+      "0.56",
+      "0.55",
+      "0.55"
+     ],
+     "polls": 14773,
+     "first_ms": 0.001604,
+     "first_most_ms": 0.002306,
+     "longest_ms": 33.134,
+     "longest_most_ms": 54.085,
+     "last_ms": 34.836,
+     "last_most_ms": 52.024,
+     "unpolled_ms": 37.399,
+     "unpolled_most_ms": 54.085,
+     "outside_ms": 0.82452,
+     "outside_most_ms": 0.945772,
+     "check_set_4": {
+      "median_ms": 1094.0,
+      "load": "0.55",
+      "against_median_percent": -3.7,
+      "polls": 14773,
+      "unpolled_ms": 33.431,
+      "unpolled_most_ms": 34.109
+     }
+    }
+   },
+   "verdict": "passes",
+   "native_parity_lines": {
+    "plate 4 x M3x0.5 b loft": "faces=30 edges=60 vertices=32 volume=5.036926740897271 area=79.29587994584828 min=[-1.7000001000000093, -1.700000104858449, 2.1249999] max=[1.7000000985899886, 1.700000097470691, 5.8750001]",
+    "plate 4 x M3x0.5 b result": "faces=138 edges=336 vertices=208 volume=9455.245508576669 area=4431.826775847173 min=[0.0, 0.0, 0.0] max=[40.0, 40.0, 6.0000001]",
+    "plate 4 x M3x0.5 b step 0": "faces=22 edges=36 vertices=24 volume=9435.097801613078 area=4362.318566891185 min=[0.0, 0.0, 0.0] max=[40.0, 40.0, 6.0]",
+    "plate 4 x M3x0.5 b step 1": "faces=138 edges=336 vertices=208 volume=9455.245508576669 area=4431.826775847173 min=[0.0, 0.0, 0.0] max=[40.0, 40.0, 6.0000001]",
+    "plate 4 x M3x0.5 b slot": "faces=192 edges=528 vertices=340 volume=9247.398554665042 area=4734.582621166812 min=[0.0, -1e-7, 0.0] max=[40.0, 40.0000001, 6.0000001]",
+    "plate 4 x M3x0.5 b box": "faces=198 edges=544 vertices=350 volume=9247.578712904704 area=4736.3824230916 min=[0.0, -1e-7, 0.0] max=[40.0, 40.0000001, 6.5]",
+    "plate 4 x M3x0.5 b end box": "faces=196 edges=540 vertices=348 volume=9247.493832495196 area=4735.176102326211 min=[0.0, -1e-7, 0.0] max=[40.0, 40.0000001, 6.0000001]"
+   },
+   "measurements": {
+    "test": "plate_b",
+    "steps": {
+     "0": {
+      "validity": "AsBuilt",
+      "solids": 1,
+      "volume": 9435.097801613078,
+      "expected": 9435.097801613076,
+      "gap": 1.928e-16,
+      "target_faces_kept": 14,
+      "tool_faces_kept": 8
+     },
+     "1": {
+      "validity": "AsBuilt",
+      "solids": 1,
+      "volume": 9455.245508576669,
+      "expected": 9455.245508576667,
+      "gap": 1.924e-16,
+      "target_faces_kept": 22,
+      "tool_faces_kept": 92
+     }
+    },
+    "openings": [
+     {
+      "height": 6.0,
+      "about": [
+       10.0,
+       10.0
+      ],
+      "opens": "Some(false)"
+     },
+     {
+      "height": 6.0,
+      "about": [
+       30.0,
+       10.0
+      ],
+      "opens": "Some(false)"
+     },
+     {
+      "height": 6.0,
+      "about": [
+       10.0,
+       30.0
+      ],
+      "opens": "Some(false)"
+     },
+     {
+      "height": 6.0,
+      "about": [
+       30.0,
+       30.0
+      ],
+      "opens": "Some(false)"
+     }
+    ],
+    "sealed": [
+     {
+      "height": 1.0,
+      "about": [
+       10.0,
+       10.0
+      ],
+      "reached": "Some(false)"
+     },
+     {
+      "height": 1.0,
+      "about": [
+       30.0,
+       10.0
+      ],
+      "reached": "Some(false)"
+     },
+     {
+      "height": 1.0,
+      "about": [
+       10.0,
+       30.0
+      ],
+      "reached": "Some(false)"
+     },
+     {
+      "height": 1.0,
+      "about": [
+       30.0,
+       30.0
+      ],
+      "reached": "Some(false)"
+     }
+    ],
+    "key": "plate 4 x M3x0.5 b",
+    "widest_side": 0.4375,
+    "pitch": 0.5,
+    "overlap": 0.0,
+    "spec": "inner radius 1.429367061317363 depth 0.27063293868263705 inner width 0.125 outer width 0.4375 start 2.28125 turns 6.625 phase 3.1415926535897896",
+    "loft_validity": "AsBuilt",
+    "loft_open_mesh_edges": "Ok(0)",
+    "result_open_mesh_edges": "Ok(0)",
+    "crest": {
+     "radius": 1.429367061317363,
+     "edges": 56,
+     "deviation": 2.107e-08
+    },
+    "root": {
+     "radius": 1.7,
+     "edges": 112,
+     "deviation": 3.784e-08
+    },
+    "hole_counts": [
+     [
+      33,
+      81,
+      50
+     ],
+     [
+      33,
+      81,
+      50
+     ],
+     [
+      33,
+      81,
+      50
+     ],
+     [
+      33,
+      81,
+      50
+     ]
+    ],
+    "slot": {
+     "validity": "Ok(AsBuilt)",
+     "open_mesh_edges": "Some(Ok(0))"
+    },
+    "box": {
+     "validity": "Ok(AsBuilt)",
+     "open_mesh_edges": "Some(Ok(0))"
+    },
+    "slot_solids": 1,
+    "box_solids": 1,
+    "end_box": {
+     "validity": "Ok(AsBuilt)",
+     "open_mesh_edges": "Some(Ok(0))"
+    },
+    "end_box_solids": 1,
+    "end_face_images": {
+     "in_slot_result": 1,
+     "deleted_by_end_box_fuse": 1
+    },
+    "test_polls": {
+     "count": 14773,
+     "first": "790.000ns",
+     "longest": "20.087ms",
+     "last": "23.381ms",
+     "total": "587.141ms"
+    },
+    "verdict": "passes",
+    "history": {
+     "Edge EndEdge by GeneratedFromVertex, Modified": 4,
+     "Edge EndEdge by GeneratedFromVertex, Modified + Ruling by GeneratedFromVertex, Modified": 4,
+     "Edge EndEdge by Section, Modified": 8,
+     "Edge InnerLower by Section, Modified": 28,
+     "Edge InnerUpper by Section, Modified": 28,
+     "Edge OuterLower by Section, Modified": 56,
+     "Edge OuterUpper by Section, Modified": 56,
+     "Edge Ruling by GeneratedFromVertex, Modified": 44,
+     "Edge StartEdge by GeneratedFromVertex, Modified": 8,
+     "Edge StartEdge by Section, Modified": 8,
+     "Edge annulus Edge, Modified, Modified": 44,
+     "Edge base Edge, Modified, Modified": 20,
+     "Edge tool Edge without a role, Modified": 28,
+     "Face EndFace by GeneratedFace, Modified": 4,
+     "Face InnerFace by FirstShape, Modified": 28,
+     "Face LowerFlank by GeneratedFace, Modified": 28,
+     "Face StartFace by GeneratedFace, Modified": 4,
+     "Face UpperFlank by GeneratedFace, Modified": 28,
+     "Face annulus Face, Modified, Modified": 32,
+     "Face base Face, Modified, Modified": 14,
+     "Vertex EndVertex by Section, Modified": 16,
+     "Vertex OuterLower by Section, Generated + annulus Edge, Modified, Generated": 28,
+     "Vertex OuterUpper by Section, Generated + annulus Edge, Modified, Generated": 28,
+     "Vertex RulingVertex by Section, Modified": 96,
+     "Vertex StartVertex by Section, Modified": 16,
+     "Vertex annulus Vertex, Modified, Modified": 12,
+     "Vertex base Vertex, Modified, Modified": 12
+    },
+    "history_by_last_step": {
+     "Edge": {
+      "modified": 336
+     },
+     "Face": {
+      "modified": 138
+     },
+     "Vertex": {
+      "modified": 152,
+      "generated": 56
+     }
+    }
+   },
+   "parity_comparison": "7 lines, worst 7.05e-15, holds",
+   "native_test_seconds_at_8298b0e": 5.35,
+   "node_test_seconds_at_8298b0e": 9.6
+  }
+ ],
+ "times": {
+  "thread-ends cap M30x2 a": {
+   "native": {
+    "set_medians_ms": [
+     265.787,
+     264.999,
+     277.932
+    ],
+    "median_ms": 265.787,
+    "loads": [
+     "0.56",
+     "0.55",
+     "0.57"
+    ],
+    "polls": 5240,
+    "first_ms": 0.001022,
+    "first_most_ms": 0.002093,
+    "longest_ms": 5.864,
+    "longest_most_ms": 9.4,
+    "last_ms": 5.006,
+    "last_most_ms": 6.781,
+    "unpolled_ms": 5.864,
+    "unpolled_most_ms": 9.4,
+    "outside_ms": 0.173196,
+    "outside_most_ms": 0.25542,
+    "check_set_4": {
+     "median_ms": 258.735,
+     "load": "0.59",
+     "against_median_percent": -2.7,
+     "polls": 5240,
+     "unpolled_ms": 5.815,
+     "unpolled_most_ms": 6.333
+    }
+   },
+   "node": {
+    "set_medians_ms": [
+     569.173,
+     592.737,
+     602.665
+    ],
+    "median_ms": 592.737,
+    "loads": [
+     "0.56",
+     "0.55",
+     "0.55"
+    ],
+    "polls": 5240,
+    "first_ms": 0.00133,
+    "first_most_ms": 0.002441,
+    "longest_ms": 14.646,
+    "longest_most_ms": 19.158,
+    "last_ms": 8.41,
+    "last_most_ms": 13.79,
+    "unpolled_ms": 14.646,
+    "unpolled_most_ms": 19.158,
+    "outside_ms": 0.296944,
+    "outside_most_ms": 0.367376,
+    "check_set_4": {
+     "median_ms": 569.547,
+     "load": "0.55",
+     "against_median_percent": -3.9,
+     "polls": 5240,
+     "unpolled_ms": 12.964,
+     "unpolled_most_ms": 16.138
+    }
+   }
+  },
+  "thread-ends cap M30x2 b": {
+   "native": {
+    "set_medians_ms": [
+     119.23,
+     121.016,
+     134.411
+    ],
+    "median_ms": 121.016,
+    "loads": [
+     "0.56",
+     "0.55",
+     "0.57"
+    ],
+    "polls": 3518,
+    "first_ms": 0.000926,
+    "first_most_ms": 0.001336,
+    "longest_ms": 4.017,
+    "longest_most_ms": 6.286,
+    "last_ms": 3.1,
+    "last_most_ms": 4.871,
+    "unpolled_ms": 4.017,
+    "unpolled_most_ms": 6.286,
+    "outside_ms": 0.128244,
+    "outside_most_ms": 0.252587,
+    "check_set_4": {
+     "median_ms": 119.892,
+     "load": "0.59",
+     "against_median_percent": -0.9,
+     "polls": 3518,
+     "unpolled_ms": 3.869,
+     "unpolled_most_ms": 3.932
+    }
+   },
+   "node": {
+    "set_medians_ms": [
+     266.885,
+     251.546,
+     260.554
+    ],
+    "median_ms": 260.554,
+    "loads": [
+     "0.56",
+     "0.55",
+     "0.55"
+    ],
+    "polls": 3518,
+    "first_ms": 0.000828,
+    "first_most_ms": 0.001422,
+    "longest_ms": 8.591,
+    "longest_most_ms": 13.915,
+    "last_ms": 5.243,
+    "last_most_ms": 8.432,
+    "unpolled_ms": 8.591,
+    "unpolled_most_ms": 13.915,
+    "outside_ms": 0.180737,
+    "outside_most_ms": 0.237498,
+    "check_set_4": {
+     "median_ms": 256.111,
+     "load": "0.55",
+     "against_median_percent": -1.7,
+     "polls": 3518,
+     "unpolled_ms": 8.44,
+     "unpolled_most_ms": 8.614
+    }
+   }
+  },
+  "thread-ends counterbore M8x1.25 a": {
+   "native": {
+    "set_medians_ms": [
+     325.956,
+     330.204,
+     327.091
+    ],
+    "median_ms": 327.091,
+    "loads": [
+     "0.56",
+     "0.55",
+     "0.57"
+    ],
+    "polls": 6616,
+    "first_ms": 0.000953,
+    "first_most_ms": 0.001738,
+    "longest_ms": 8.681,
+    "longest_most_ms": 11.75,
+    "last_ms": 6.862,
+    "last_most_ms": 7.189,
+    "unpolled_ms": 8.681,
+    "unpolled_most_ms": 11.75,
+    "outside_ms": 0.234737,
+    "outside_most_ms": 0.278717,
+    "check_set_4": {
+     "median_ms": 336.039,
+     "load": "0.59",
+     "against_median_percent": 2.7,
+     "polls": 6616,
+     "unpolled_ms": 8.977,
+     "unpolled_most_ms": 9.151
+    }
+   },
+   "node": {
+    "set_medians_ms": [
+     1045.0,
+     677.259,
+     716.831
+    ],
+    "median_ms": 716.831,
+    "loads": [
+     "0.56",
+     "0.55",
+     "0.55"
+    ],
+    "polls": 6616,
+    "first_ms": 0.000964,
+    "first_most_ms": 0.001796,
+    "longest_ms": 19.703,
+    "longest_most_ms": 31.288,
+    "last_ms": 13.028,
+    "last_most_ms": 18.547,
+    "unpolled_ms": 19.703,
+    "unpolled_most_ms": 31.288,
+    "outside_ms": 0.344096,
+    "outside_most_ms": 0.457264,
+    "check_set_4": {
+     "median_ms": 699.199,
+     "load": "0.55",
+     "against_median_percent": -2.5,
+     "polls": 6616,
+     "unpolled_ms": 19.531,
+     "unpolled_most_ms": 20.173
+    }
+   }
+  },
+  "thread-ends counterbore M8x1.25 b": {
+   "native": {
+    "set_medians_ms": [
+     178.968,
+     180.946,
+     179.929
+    ],
+    "median_ms": 179.929,
+    "loads": [
+     "0.56",
+     "0.55",
+     "0.57"
+    ],
+    "polls": 5168,
+    "first_ms": 0.00114,
+    "first_most_ms": 0.0019,
+    "longest_ms": 6.333,
+    "longest_most_ms": 7.261,
+    "last_ms": 5.513,
+    "last_most_ms": 6.163,
+    "unpolled_ms": 6.333,
+    "unpolled_most_ms": 7.261,
+    "outside_ms": 0.202165,
+    "outside_most_ms": 0.277871,
+    "check_set_4": {
+     "median_ms": 183.017,
+     "load": "0.59",
+     "against_median_percent": 1.7,
+     "polls": 5168,
+     "unpolled_ms": 6.304,
+     "unpolled_most_ms": 6.33
+    }
+   },
+   "node": {
+    "set_medians_ms": [
+     592.702,
+     371.904,
+     604.874
+    ],
+    "median_ms": 592.702,
+    "loads": [
+     "0.56",
+     "0.55",
+     "0.55"
+    ],
+    "polls": 5168,
+    "first_ms": 0.001266,
+    "first_most_ms": 0.001576,
+    "longest_ms": 22.095,
+    "longest_most_ms": 24.905,
+    "last_ms": 12.522,
+    "last_most_ms": 13.552,
+    "unpolled_ms": 22.095,
+    "unpolled_most_ms": 24.905,
+    "outside_ms": 0.317442,
+    "outside_most_ms": 0.546455,
+    "check_set_4": {
+     "median_ms": 392.096,
+     "load": "0.55",
+     "against_median_percent": -33.8,
+     "polls": 5168,
+     "unpolled_ms": 13.925,
+     "unpolled_most_ms": 14.621
+    }
+   }
+  },
+  "thread-ends external 1/4-20UNC b": {
+   "native": {
+    "set_medians_ms": [
+     328.265,
+     332.88,
+     369.497
+    ],
+    "median_ms": 332.88,
+    "loads": [
+     "0.56",
+     "0.55",
+     "0.57"
+    ],
+    "polls": 8526,
+    "first_ms": 0.00151,
+    "first_most_ms": 0.002698,
+    "longest_ms": 12.024,
+    "longest_most_ms": 16.333,
+    "last_ms": 8.544,
+    "last_most_ms": 22.702,
+    "unpolled_ms": 12.024,
+    "unpolled_most_ms": 22.702,
+    "outside_ms": 0.347265,
+    "outside_most_ms": 0.55426,
+    "check_set_4": {
+     "median_ms": 332.482,
+     "load": "0.59",
+     "against_median_percent": -0.1,
+     "polls": 8526,
+     "unpolled_ms": 11.51,
+     "unpolled_most_ms": 12.05
+    }
+   },
+   "node": {
+    "set_medians_ms": [
+     930.826,
+     672.841,
+     658.561
+    ],
+    "median_ms": 672.841,
+    "loads": [
+     "0.56",
+     "0.55",
+     "0.55"
+    ],
+    "polls": 8526,
+    "first_ms": 0.001662,
+    "first_most_ms": 0.003177,
+    "longest_ms": 25.806,
+    "longest_most_ms": 41.872,
+    "last_ms": 13.845,
+    "last_most_ms": 21.733,
+    "unpolled_ms": 25.806,
+    "unpolled_most_ms": 41.872,
+    "outside_ms": 0.458843,
+    "outside_most_ms": 0.661076,
+    "check_set_4": {
+     "median_ms": 673.139,
+     "load": "0.55",
+     "against_median_percent": 0.0,
+     "polls": 8526,
+     "unpolled_ms": 25.318,
+     "unpolled_most_ms": 25.972
+    }
+   }
+  },
+  "thread-ends external M3x0.5 b": {
+   "native": {
+    "set_medians_ms": [
+     852.456,
+     874.3,
+     884.772
+    ],
+    "median_ms": 874.3,
+    "loads": [
+     "0.56",
+     "0.55",
+     "0.57"
+    ],
+    "polls": 28280,
+    "first_ms": 0.002107,
+    "first_most_ms": 0.002377,
+    "longest_ms": 40.202,
+    "longest_most_ms": 58.409,
+    "last_ms": 24.267,
+    "last_most_ms": 42.106,
+    "unpolled_ms": 40.484,
+    "unpolled_most_ms": 58.409,
+    "outside_ms": 0.878663,
+    "outside_most_ms": 1.704,
+    "check_set_4": {
+     "median_ms": 842.056,
+     "load": "0.59",
+     "against_median_percent": -3.7,
+     "polls": 28280,
+     "unpolled_ms": 40.071,
+     "unpolled_most_ms": 43.201
+    }
+   },
+   "node": {
+    "set_medians_ms": [
+     1822.0,
+     1765.0,
+     2073.0
+    ],
+    "median_ms": 1822.0,
+    "loads": [
+     "0.56",
+     "0.55",
+     "0.55"
+    ],
+    "polls": 28280,
+    "first_ms": 0.002121,
+    "first_most_ms": 0.00306,
+    "longest_ms": 75.179,
+    "longest_most_ms": 121.03,
+    "last_ms": 39.175,
+    "last_most_ms": 50.071,
+    "unpolled_ms": 75.179,
+    "unpolled_most_ms": 121.03,
+    "outside_ms": 1.191,
+    "outside_most_ms": 1.396,
+    "check_set_4": {
+     "median_ms": 1778.0,
+     "load": "0.55",
+     "against_median_percent": -2.4,
+     "polls": 28280,
+     "unpolled_ms": 71.948,
+     "unpolled_most_ms": 80.115
+    }
+   }
+  },
+  "thread-ends external M8x1.25 b": {
+   "native": {
+    "set_medians_ms": [
+     347.621,
+     365.484,
+     375.839
+    ],
+    "median_ms": 365.484,
+    "loads": [
+     "0.56",
+     "0.55",
+     "0.57"
+    ],
+    "polls": 8528,
+    "first_ms": 0.001224,
+    "first_most_ms": 0.001902,
+    "longest_ms": 13.2,
+    "longest_most_ms": 17.0,
+    "last_ms": 8.753,
+    "last_most_ms": 13.12,
+    "unpolled_ms": 13.2,
+    "unpolled_most_ms": 17.0,
+    "outside_ms": 0.303358,
+    "outside_most_ms": 0.408206,
+    "check_set_4": {
+     "median_ms": 363.757,
+     "load": "0.59",
+     "against_median_percent": -0.5,
+     "polls": 8528,
+     "unpolled_ms": 13.236,
+     "unpolled_most_ms": 15.7
+    }
+   },
+   "node": {
+    "set_medians_ms": [
+     817.469,
+     740.324,
+     775.113
+    ],
+    "median_ms": 775.113,
+    "loads": [
+     "0.56",
+     "0.55",
+     "0.55"
+    ],
+    "polls": 8528,
+    "first_ms": 0.001571,
+    "first_most_ms": 0.24092,
+    "longest_ms": 27.94,
+    "longest_most_ms": 57.761,
+    "last_ms": 15.288,
+    "last_most_ms": 31.943,
+    "unpolled_ms": 27.94,
+    "unpolled_most_ms": 57.761,
+    "outside_ms": 0.463976,
+    "outside_most_ms": 1.688,
+    "check_set_4": {
+     "median_ms": 737.949,
+     "load": "0.55",
+     "against_median_percent": -4.8,
+     "polls": 8528,
+     "unpolled_ms": 27.843,
+     "unpolled_most_ms": 40.144
+    }
+   }
+  },
+  "thread-ends external M8x1.25 left b": {
+   "native": {
+    "set_medians_ms": [
+     15.031,
+     15.09,
+     15.595
+    ],
+    "median_ms": 15.09,
+    "loads": [
+     "0.56",
+     "0.55",
+     "0.57"
+    ],
+    "error": "Partsmith's geometry kernel could not build the thread. A coarser pitch or a shorter thread may work.",
+    "errors_per_set": [
+     5,
+     5,
+     5
+    ],
+    "check_set_4": {
+     "median_ms": 15.27,
+     "load": "0.59",
+     "against_median_percent": 1.2
+    }
+   },
+   "node": {
+    "set_medians_ms": [
+     35.402,
+     33.616,
+     32.178
+    ],
+    "median_ms": 33.616,
+    "loads": [
+     "0.56",
+     "0.55",
+     "0.55"
+    ],
+    "error": "Partsmith's geometry kernel could not build the thread. A coarser pitch or a shorter thread may work.",
+    "errors_per_set": [
+     5,
+     5,
+     5
+    ],
+    "check_set_4": {
+     "median_ms": 33.113,
+     "load": "0.55",
+     "against_median_percent": -1.5
+    }
+   }
+  },
+  "thread-ends external M8x1.25 left b-mirrored-frame": {
+   "native": {
+    "set_medians_ms": [
+     307.284,
+     314.919,
+     321.177
+    ],
+    "median_ms": 314.919,
+    "loads": [
+     "0.56",
+     "0.55",
+     "0.57"
+    ],
+    "polls": 8109,
+    "first_ms": 0.001461,
+    "first_most_ms": 0.001846,
+    "longest_ms": 12.19,
+    "longest_most_ms": 14.035,
+    "last_ms": 8.606,
+    "last_most_ms": 9.215,
+    "unpolled_ms": 12.19,
+    "unpolled_most_ms": 14.035,
+    "outside_ms": 0.344492,
+    "outside_most_ms": 0.410039,
+    "check_set_4": {
+     "median_ms": 322.069,
+     "load": "0.59",
+     "against_median_percent": 2.3,
+     "polls": 8109,
+     "unpolled_ms": 12.452,
+     "unpolled_most_ms": 12.814
+    }
+   },
+   "node": {
+    "set_medians_ms": [
+     644.39,
+     758.995,
+     627.207
+    ],
+    "median_ms": 644.39,
+    "loads": [
+     "0.56",
+     "0.55",
+     "0.55"
+    ],
+    "polls": 8109,
+    "first_ms": 0.001607,
+    "first_most_ms": 0.002455,
+    "longest_ms": 26.094,
+    "longest_most_ms": 44.485,
+    "last_ms": 14.101,
+    "last_most_ms": 24.103,
+    "unpolled_ms": 26.094,
+    "unpolled_most_ms": 44.485,
+    "outside_ms": 0.451722,
+    "outside_most_ms": 0.774048,
+    "check_set_4": {
+     "median_ms": 656.793,
+     "load": "0.55",
+     "against_median_percent": 1.9,
+     "polls": 8109,
+     "unpolled_ms": 24.962,
+     "unpolled_most_ms": 26.143
+    }
+   }
+  },
+  "thread-ends internal M3x0.5 through b": {
+   "native": {
+    "set_medians_ms": [
+     720.529,
+     775.964,
+     789.117
+    ],
+    "median_ms": 775.964,
+    "loads": [
+     "0.56",
+     "0.55",
+     "0.57"
+    ],
+    "polls": 24680,
+    "first_ms": 0.001788,
+    "first_most_ms": 0.00248,
+    "longest_ms": 40.454,
+    "longest_most_ms": 64.505,
+    "last_ms": 23.492,
+    "last_most_ms": 35.831,
+    "unpolled_ms": 40.454,
+    "unpolled_most_ms": 64.505,
+    "outside_ms": 0.861767,
+    "outside_most_ms": 1.21,
+    "check_set_4": {
+     "median_ms": 713.603,
+     "load": "0.59",
+     "against_median_percent": -8.0,
+     "polls": 24680,
+     "unpolled_ms": 39.818,
+     "unpolled_most_ms": 57.736
+    }
+   },
+   "node": {
+    "set_medians_ms": [
+     1544.0,
+     1663.0,
+     1726.0
+    ],
+    "median_ms": 1663.0,
+    "loads": [
+     "0.56",
+     "0.55",
+     "0.55"
+    ],
+    "polls": 24680,
+    "first_ms": 0.001788,
+    "first_most_ms": 0.002727,
+    "longest_ms": 71.236,
+    "longest_most_ms": 102.067,
+    "last_ms": 40.49,
+    "last_most_ms": 56.96,
+    "unpolled_ms": 71.236,
+    "unpolled_most_ms": 102.067,
+    "outside_ms": 1.22,
+    "outside_most_ms": 1.558,
+    "check_set_4": {
+     "median_ms": 1516.0,
+     "load": "0.55",
+     "against_median_percent": -8.8,
+     "polls": 24680,
+     "unpolled_ms": 70.091,
+     "unpolled_most_ms": 76.079
+    }
+   }
+  },
+  "thread-ends internal M8x1.25 blind a": {
+   "native": {
+    "set_medians_ms": [
+     301.254,
+     333.865,
+     294.444
+    ],
+    "median_ms": 301.254,
+    "loads": [
+     "0.56",
+     "0.55",
+     "0.57"
+    ],
+    "polls": 6286,
+    "first_ms": 0.001099,
+    "first_most_ms": 0.001586,
+    "longest_ms": 9.007,
+    "longest_most_ms": 10.267,
+    "last_ms": 6.913,
+    "last_most_ms": 8.159,
+    "unpolled_ms": 9.007,
+    "unpolled_most_ms": 10.267,
+    "outside_ms": 0.244673,
+    "outside_most_ms": 0.286598,
+    "check_set_4": {
+     "median_ms": 309.218,
+     "load": "0.59",
+     "against_median_percent": 2.6,
+     "polls": 6286,
+     "unpolled_ms": 9.45,
+     "unpolled_most_ms": 9.841
+    }
+   },
+   "node": {
+    "set_medians_ms": [
+     620.729,
+     636.281,
+     785.659
+    ],
+    "median_ms": 636.281,
+    "loads": [
+     "0.56",
+     "0.55",
+     "0.55"
+    ],
+    "polls": 6286,
+    "first_ms": 0.001484,
+    "first_most_ms": 0.00233,
+    "longest_ms": 19.699,
+    "longest_most_ms": 28.764,
+    "last_ms": 11.814,
+    "last_most_ms": 16.79,
+    "unpolled_ms": 19.699,
+    "unpolled_most_ms": 28.764,
+    "outside_ms": 0.363861,
+    "outside_most_ms": 0.439817,
+    "check_set_4": {
+     "median_ms": 638.427,
+     "load": "0.55",
+     "against_median_percent": 0.3,
+     "polls": 6286,
+     "unpolled_ms": 20.41,
+     "unpolled_most_ms": 20.553
+    }
+   }
+  },
+  "thread-ends internal M8x1.25 blind b": {
+   "native": {
+    "set_medians_ms": [
+     184.6,
+     191.173,
+     178.223
+    ],
+    "median_ms": 184.6,
+    "loads": [
+     "0.56",
+     "0.55",
+     "0.57"
+    ],
+    "polls": 4963,
+    "first_ms": 0.001091,
+    "first_most_ms": 0.001884,
+    "longest_ms": 6.461,
+    "longest_most_ms": 10.526,
+    "last_ms": 5.627,
+    "last_most_ms": 6.099,
+    "unpolled_ms": 6.461,
+    "unpolled_most_ms": 10.526,
+    "outside_ms": 0.228755,
+    "outside_most_ms": 0.298107,
+    "check_set_4": {
+     "median_ms": 183.453,
+     "load": "0.59",
+     "against_median_percent": -0.6,
+     "polls": 4963,
+     "unpolled_ms": 6.529,
+     "unpolled_most_ms": 6.57
+    }
+   },
+   "node": {
+    "set_medians_ms": [
+     377.526,
+     381.447,
+     436.829
+    ],
+    "median_ms": 381.447,
+    "loads": [
+     "0.56",
+     "0.55",
+     "0.55"
+    ],
+    "polls": 4963,
+    "first_ms": 0.001116,
+    "first_most_ms": 0.002022,
+    "longest_ms": 13.955,
+    "longest_most_ms": 17.541,
+    "last_ms": 9.26,
+    "last_most_ms": 13.84,
+    "unpolled_ms": 13.955,
+    "unpolled_most_ms": 17.541,
+    "outside_ms": 0.291589,
+    "outside_most_ms": 0.384033,
+    "check_set_4": {
+     "median_ms": 393.642,
+     "load": "0.55",
+     "against_median_percent": 3.2,
+     "polls": 4963,
+     "unpolled_ms": 14.157,
+     "unpolled_most_ms": 15.138
+    }
+   }
+  },
+  "thread-ends internal M8x1.25 through a": {
+   "native": {
+    "set_medians_ms": [
+     445.765,
+     477.442,
+     433.679
+    ],
+    "median_ms": 445.765,
+    "loads": [
+     "0.56",
+     "0.55",
+     "0.57"
+    ],
+    "polls": 10285,
+    "first_ms": 0.001387,
+    "first_most_ms": 0.001864,
+    "longest_ms": 12.645,
+    "longest_most_ms": 15.712,
+    "last_ms": 10.204,
+    "last_most_ms": 14.781,
+    "unpolled_ms": 12.764,
+    "unpolled_most_ms": 15.712,
+    "outside_ms": 0.386843,
+    "outside_most_ms": 0.573963,
+    "check_set_4": {
+     "median_ms": 441.372,
+     "load": "0.59",
+     "against_median_percent": -1.0,
+     "polls": 10285,
+     "unpolled_ms": 12.414,
+     "unpolled_most_ms": 19.289
+    }
+   },
+   "node": {
+    "set_medians_ms": [
+     958.262,
+     953.852,
+     926.881
+    ],
+    "median_ms": 953.852,
+    "loads": [
+     "0.56",
+     "0.55",
+     "0.55"
+    ],
+    "polls": 10285,
+    "first_ms": 0.001597,
+    "first_most_ms": 0.002756,
+    "longest_ms": 27.769,
+    "longest_most_ms": 35.924,
+    "last_ms": 16.731,
+    "last_most_ms": 20.663,
+    "unpolled_ms": 27.769,
+    "unpolled_most_ms": 35.924,
+    "outside_ms": 0.540366,
+    "outside_most_ms": 0.630901,
+    "check_set_4": {
+     "median_ms": 944.272,
+     "load": "0.55",
+     "against_median_percent": -1.0,
+     "polls": 10285,
+     "unpolled_ms": 27.53,
+     "unpolled_most_ms": 28.919
+    }
+   }
+  },
+  "thread-ends internal M8x1.25 through b": {
+   "native": {
+    "set_medians_ms": [
+     281.449,
+     303.817,
+     266.663
+    ],
+    "median_ms": 281.449,
+    "loads": [
+     "0.56",
+     "0.55",
+     "0.57"
+    ],
+    "polls": 8048,
+    "first_ms": 0.001354,
+    "first_most_ms": 0.001984,
+    "longest_ms": 10.178,
+    "longest_most_ms": 14.373,
+    "last_ms": 8.61,
+    "last_most_ms": 12.374,
+    "unpolled_ms": 10.224,
+    "unpolled_most_ms": 14.373,
+    "outside_ms": 0.351347,
+    "outside_most_ms": 0.433787,
+    "check_set_4": {
+     "median_ms": 319.689,
+     "load": "0.59",
+     "against_median_percent": 13.6,
+     "polls": 8048,
+     "unpolled_ms": 12.805,
+     "unpolled_most_ms": 18.264
+    }
+   },
+   "node": {
+    "set_medians_ms": [
+     570.189,
+     627.134,
+     580.987
+    ],
+    "median_ms": 580.987,
+    "loads": [
+     "0.56",
+     "0.55",
+     "0.55"
+    ],
+    "polls": 8048,
+    "first_ms": 0.001481,
+    "first_most_ms": 0.001946,
+    "longest_ms": 23.228,
+    "longest_most_ms": 36.372,
+    "last_ms": 14.714,
+    "last_most_ms": 23.925,
+    "unpolled_ms": 23.228,
+    "unpolled_most_ms": 36.372,
+    "outside_ms": 0.466141,
+    "outside_most_ms": 0.663195,
+    "check_set_4": {
+     "median_ms": 570.26,
+     "load": "0.55",
+     "against_median_percent": -1.8,
+     "polls": 8048,
+     "unpolled_ms": 23.338,
+     "unpolled_most_ms": 24.236
+    }
+   }
+  },
+  "thread-ends plate 4 x M3x0.5 b": {
+   "native": {
+    "set_medians_ms": [
+     525.244,
+     525.513,
+     524.157
+    ],
+    "median_ms": 525.244,
+    "loads": [
+     "0.56",
+     "0.55",
+     "0.57"
+    ],
+    "polls": 14773,
+    "first_ms": 0.001581,
+    "first_most_ms": 0.002247,
+    "longest_ms": 15.095,
+    "longest_most_ms": 18.732,
+    "last_ms": 22.429,
+    "last_most_ms": 30.785,
+    "unpolled_ms": 22.429,
+    "unpolled_most_ms": 30.785,
+    "outside_ms": 0.545609,
+    "outside_most_ms": 0.687482,
+    "check_set_4": {
+     "median_ms": 555.438,
+     "load": "0.59",
+     "against_median_percent": 5.7,
+     "polls": 14773,
+     "unpolled_ms": 22.655,
+     "unpolled_most_ms": 25.033
+    }
+   },
+   "node": {
+    "set_medians_ms": [
+     1136.0,
+     1074.0,
+     1148.0
+    ],
+    "median_ms": 1136.0,
+    "loads": [
+     "0.56",
+     "0.55",
+     "0.55"
+    ],
+    "polls": 14773,
+    "first_ms": 0.001604,
+    "first_most_ms": 0.002306,
+    "longest_ms": 33.134,
+    "longest_most_ms": 54.085,
+    "last_ms": 34.836,
+    "last_most_ms": 52.024,
+    "unpolled_ms": 37.399,
+    "unpolled_most_ms": 54.085,
+    "outside_ms": 0.82452,
+    "outside_most_ms": 0.945772,
+    "check_set_4": {
+     "median_ms": 1094.0,
+     "load": "0.55",
+     "against_median_percent": -3.7,
+     "polls": 14773,
+     "unpolled_ms": 33.431,
+     "unpolled_most_ms": 34.109
+    }
+   }
+  },
+  "thread-ends external M8x1.25 left a": {
+   "node": {
+    "set_medians_ms": [
+     62.997,
+     38.377,
+     36.573
+    ],
+    "median_ms": 38.377,
+    "loads": [
+     "0.56",
+     "0.55",
+     "0.55"
+    ],
+    "error": "Partsmith's geometry kernel could not build the thread. A coarser pitch or a shorter thread may work.",
+    "errors_per_set": [
+     5,
+     5,
+     5
+    ],
+    "check_set_4": {
+     "median_ms": 37.624,
+     "load": "0.55",
+     "against_median_percent": -2.0
+    }
+   },
+   "native": {
+    "set_medians_ms": [
+     17.145
+    ],
+    "median_ms": 17.145,
+    "loads": [
+     "0.57"
+    ],
+    "error": "Partsmith's geometry kernel could not build the thread. A coarser pitch or a shorter thread may work.",
+    "errors_per_set": [
+     5
+    ],
+    "single_set": true,
+    "process": "thread-ends external M8x1.25 left a"
+   }
+  },
+  "thread-ends external M8x1.25 left a-mirrored-frame": {
+   "node": {
+    "set_medians_ms": [],
+    "median_ms": null,
+    "loads": [
+     "0.56",
+     "0.55",
+     "0.55"
+    ],
+    "error": "not run under Node, its groove is wider than its pitch, which aborts the module; the Node test aborts after 36.2 s"
+   },
+   "native": {
+    "set_medians_ms": [
+     20938.0
+    ],
+    "median_ms": 20938.0,
+    "loads": [
+     "0.57"
+    ],
+    "error": "Partsmith's geometry kernel could not build the thread. A coarser pitch or a shorter thread may work.",
+    "errors_per_set": [
+     5
+    ],
+    "single_set": true,
+    "process": "thread-ends external M8x1.25 left a"
+   }
+  },
+  "thread-ends external 1/4-20UNC a": {
+   "native": {
+    "set_medians_ms": [
+     22109.0
+    ],
+    "median_ms": 22109.0,
+    "loads": [
+     "0.59"
+    ],
+    "error": "Partsmith's geometry kernel could not build the thread. A coarser pitch or a shorter thread may work.",
+    "errors_per_set": [
+     5
+    ],
+    "single_set": true,
+    "process": "thread-ends external 1/4-20UNC a"
+   },
+   "node": {
+    "set_medians_ms": [],
+    "median_ms": null,
+    "error": "not run under Node: its groove is wider than its pitch, which aborts the module; the Node test aborts after 34.9 s"
+   }
+  },
+  "thread-ends external M3x0.5 a": {
+   "native": {
+    "set_medians_ms": [
+     22431.0
+    ],
+    "median_ms": 22431.0,
+    "loads": [
+     "0.57"
+    ],
+    "error": "Partsmith's geometry kernel could not build the thread. A coarser pitch or a shorter thread may work.",
+    "errors_per_set": [
+     5
+    ],
+    "single_set": true,
+    "process": "thread-ends external M3x0.5 a"
+   },
+   "node": {
+    "set_medians_ms": [],
+    "median_ms": null,
+    "error": "not run under Node: its groove is wider than its pitch, which aborts the module; the Node test aborts after 41.9 s"
+   }
+  },
+  "thread-ends external M8x1.25 a": {
+   "native": {
+    "set_medians_ms": [
+     21137.0
+    ],
+    "median_ms": 21137.0,
+    "loads": [
+     "0.58"
+    ],
+    "error": "Partsmith's geometry kernel could not build the thread. A coarser pitch or a shorter thread may work.",
+    "errors_per_set": [
+     5
+    ],
+    "single_set": true,
+    "process": "thread-ends external M8x1.25 a"
+   },
+   "node": {
+    "set_medians_ms": [],
+    "median_ms": null,
+    "error": "not run under Node: its groove is wider than its pitch, which aborts the module; the Node test aborts after 39.8 s"
+   }
+  },
+  "thread-ends internal M3x0.5 through a": {
+   "native": {
+    "set_medians_ms": [
+     23722.0
+    ],
+    "median_ms": 23722.0,
+    "loads": [
+     "0.56"
+    ],
+    "error": "Partsmith's geometry kernel could not build the thread. A coarser pitch or a shorter thread may work.",
+    "errors_per_set": [
+     5
+    ],
+    "single_set": true,
+    "process": "thread-ends internal M3x0.5 through a"
+   },
+   "node": {
+    "set_medians_ms": [],
+    "median_ms": null,
+    "error": "not run under Node: its groove is wider than its pitch, which aborts the module; the Node test aborts after 51.1 s"
+   }
+  },
+  "thread-ends plate 4 x M3x0.5 a": {
+   "native": {
+    "set_medians_ms": [
+     34671.0
+    ],
+    "median_ms": 34671.0,
+    "loads": [
+     "0.58"
+    ],
+    "error": "Partsmith's geometry kernel could not build the thread. A coarser pitch or a shorter thread may work.",
+    "errors_per_set": [
+     5
+    ],
+    "single_set": true,
+    "process": "thread-ends plate 4 x M3x0.5 a"
+   },
+   "node": {
+    "set_medians_ms": [],
+    "median_ms": null,
+    "error": "not run under Node: its groove is wider than its pitch, which aborts the module; the Node test aborts after 50.7 s"
+   }
+  }
+ },
+ "loads": {
+  "native_sets": [
+   0.56,
+   0.55,
+   0.57
+  ],
+  "node_sets": [
+   0.56,
+   0.55,
+   0.55
+  ],
+  "native_memory_exhausting_processes": {
+   "thread-ends external M8x1.25 a": 0.58,
+   "thread-ends external M3x0.5 a": 0.57,
+   "thread-ends external 1/4-20UNC a": 0.59,
+   "thread-ends external M8x1.25 left a (and left a-mirrored-frame)": 0.57,
+   "thread-ends internal M3x0.5 through a": 0.56,
+   "thread-ends plate 4 x M3x0.5 a": 0.58
+  },
+  "native_set_4": 0.59,
+  "node_set_4": 0.55,
+  "steal_ticks_native_set_4": 13,
+  "steal_ticks_node_set_4": 26,
+  "rule": "each set started once the 1-minute load average was below 0.6, nothing else running",
+  "node_counterbore_b_outlier": "Two of the three Node sets of counterbore M8x1.25 b ran about 600 ms (592.702, 604.874) against 371.904 in the other; its median 592.702 is 52.4 percent above round 1 (388.847) and its check set gives 392.096. The counterbore (a) row first Node set is also high (1,045 against 677.259 and 716.831). Load and CPU steal do not explain it; no Node row has a time criterion; the medians stand as measured."
+ },
+ "parity": {
+  "tests_compared": 16,
+  "lines": 92,
+  "end_box_lines": 10,
+  "worst_relative": 6.509043304347983e-12,
+  "worst_at": "cap_a cap M30x2 a result: -1.0000795529614405e-07 against -1.000014462528397e-07",
+  "holds": true,
+  "rule": "ADR 0042: counts equal, others within 1e-9 relative with a 1e-9 absolute floor",
+  "measured_at": "8298b0e",
+  "per_test_worst": {
+   "cap_a": 6.51e-12,
+   "cap_b": 2.61e-15,
+   "counterbore_a": 1.49e-12,
+   "counterbore_b": 8.84e-16,
+   "external_m3_b": 8.37e-15,
+   "external_m8_b": 1.29e-15,
+   "external_m8_left_b_mirrored_frame": 1.13e-14,
+   "external_unc_b": 7.15e-15,
+   "internal_m3_through_b": 2.38e-14,
+   "internal_m8_blind_a": 1.49e-12,
+   "internal_m8_blind_b": 8.84e-16,
+   "internal_m8_through_a": 8.42e-14,
+   "internal_m8_through_b": 1.18e-14,
+   "plate_b": 7.05e-15
+  },
+  "per_test_worst_equal_to_round_1": true
+ },
+ "size": {
+  "base_bytes": 15720503,
+  "core_bytes": 15901977,
+  "gzip9_bytes": 6255159,
+  "brotli_bytes": 4567489,
+  "delta_bytes": 181474,
+  "limit_bytes": 1048576,
+  "passes": true,
+  "next_size_adr_threshold_bytes": 24117248,
+  "core_commit": "968ef90",
+  "note": "Measured at 968ef90. a4579be, 07000b5 and 8298b0e change only tests and the bench, which the core does not build. Rebuilt at 8298b0e after touching crates/partsmith-wasm/src/main.rs: the same bytes and SHA-256 as round 2 check rebuild at 07000b5.",
+  "rebuilt_at": "8298b0e",
+  "rebuilt_byte_identical": true,
+  "sha256": "5d4c730a64985fc3873b4d6c7587cfdc3cb351b20acbbdba8437a01a4de3dd29"
+ },
+ "interrupts": {
+  "cap_a": {
+   "polls": 5240,
+   "longest_without_poll_ms": 5.864,
+   "most_ms": 9.4,
+   "check_set_4": {
+    "longest_without_poll_ms": 5.815,
+    "most_ms": 6.333
+   }
+  },
+  "cap_b": {
+   "polls": 3518,
+   "longest_without_poll_ms": 4.017,
+   "most_ms": 6.286,
+   "check_set_4": {
+    "longest_without_poll_ms": 3.869,
+    "most_ms": 3.932
+   }
+  },
+  "limit_ms": 150,
+  "cap_passes": true,
+  "first_poll_most_ms": 0.002698,
+  "largest_rows": {
+   "external M3x0.5 b": {
+    "longest_without_poll_ms": 40.484,
+    "most_ms": 58.409
+   },
+   "internal M3x0.5 through b": {
+    "longest_without_poll_ms": 40.454,
+    "most_ms": 64.505
+   }
+  },
+  "memory_exhausting_rows": "Not polled to their end: the PollRecorder's data is lost with the exception. Reporting the polls up to the exception would need the shim to return them with the error; the spike does not.",
+  "measured_at": "8298b0e"
+ },
+ "constructions": {
+  "a": {
+   "passes": false,
+   "inputs_passing": [
+    "internal M8x1.25 through",
+    "internal M8x1.25 blind",
+    "cap M30x2",
+    "counterbore M8x1.25"
+   ],
+   "inputs_failing": {
+    "external M8x1.25": "Standard_OutOfMemory in the cut (groove 1.32469 wide, pitch 1.25); 21,137 ms to the failure against 500 ms",
+    "external M3x0.5": "Standard_OutOfMemory (groove 0.66844, pitch 0.5); 22,431 ms to the failure",
+    "external 1/4-20UNC": "Standard_OutOfMemory (groove 1.34219, pitch 1.27); 22,109 ms to the failure",
+    "external M8x1.25 left": "decreasing angle: StdFail_NotDone ShapeUpgrade_ShapeDivideAngle (17.145 ms natively, 38.377 ms under Node); mirrored frame: Standard_OutOfMemory (20,938 ms to the failure)",
+    "internal M3x0.5 through": "Standard_OutOfMemory (groove 0.58212, pitch 0.5); 23,722 ms to the failure",
+    "plate 4 x M3x0.5": "Standard_OutOfMemory (groove 0.58212, pitch 0.5); 34,671 ms to the failure"
+   }
+  },
+  "b": {
+   "passes": true,
+   "inputs_failing": {},
+   "external_m8_native_ms": 365.484,
+   "note": "Opening check excepted (tooth ends P/4 inside). The left hand passes with the mirrored frame only (an indirect gp_Ax3, Geom_ElementarySurface::UReverse); the decreasing-angle layout fails ShapeUpgrade_ShapeDivideAngle. If the mirrored frame is ruled out, section 8.9's third Decision case applies to the left-hand input.",
+   "later_booleans": "valid as built with closed meshes on all 10 inputs: the slot's cut, the mouth box's fuse and section 8.2's end box's fuse against the tooth's end face"
+  }
+ },
+ "watched_faces": {
+  "cap a": "the run-out breaks through the cap's top at z = 14",
+  "others": "no thread reaches a watched floor"
+ },
+ "decision": "(b) passes and (a) does not: (b) replaces (a) by a new ADR, and the threads of (b) then do not open at the mouth. The ADR must also adopt the mirrored-frame left-hand layout in place of section 3.4.14 item 2's and state the internal (b) reading (annulus from the bore's wall to the root).",
+ "checks": {
+  "commit": "8298b0e",
+  "fmt": "clean",
+  "clippy": "clean (-p partsmith-occt-sys --all-targets and -p partsmith-wasm --all-targets, -D warnings)",
+  "native_crate_tests": "205 unit and 567 integration passed, 6 ignored, doc tests pass",
+  "spike_tests_native_release": "22 of 22 match their recorded verdicts (the 6 ignored under ulimit -v 6000000)",
+  "spike_tests_node": "the 16 not ignored pass; the 6 ignored each abort the module after 34.9 to 51.1 s",
+  "patch": "thread-ends.patch: header lines, then git diff 2a8c069 8298b0e (19 files, 3,721 insertions, 13 deletions); git apply of it to the base's tree gives 8298b0e's tree 3b554a0 exactly"
+ },
+ "commits": {
+  "288b01f": "the parameter-plane map, the helix, lofted-divided and its tooth from fbd7d46 (taken from 2825d0e)",
+  "968ef90": "the spike",
+  "a4579be": "the tests' poll line labeled untimed (tests' text only)",
+  "07000b5": "the history tally follows Generated as well as Modified (tests/thread_ends.rs only)",
+  "8298b0e": "round 2's check fixed (tests and bench only): (b) also fuses section 8.2's end box to the slot's result, against the first copy's tooth EndFace (Input::end_box, axial_reach); the bench's Node overlap rule skips only grooves that reach the cut, so the decreasing-angle left (a) row runs under Node. Made by an earlier attempt of this round that a usage limit stopped before it measured; kept unchanged after review, its partial measurements discarded"
+ },
+ "core_and_bench_commit": "core: 968ef90 (a4579be, 07000b5 and 8298b0e change only tests and the bench; the core rebuilt at 8298b0e is byte-identical). Tests and bench: 8298b0e",
+ "node_aborts": {
+  "rows": {
+   "external_m3_a": "aborts after 41.9 s, peak resident 4,313,844 kB",
+   "external_m8_a": "aborts after 39.8 s, peak resident 4,309,696 kB",
+   "external_m8_left_a_mirrored_frame": "aborts after 36.2 s, peak resident 4,308,580 kB",
+   "external_unc_a": "aborts after 34.9 s, peak resident 4,321,216 kB",
+   "internal_m3_through_a": "aborts after 51.1 s, peak resident 4,295,732 kB",
+   "plate_a": "aborts after 50.7 s, peak resident 4,328,480 kB"
+  },
+  "note": "Every groove cut that exhausts memory natively aborts the module under Node, measured at 8298b0e one process each (Aborted(), RuntimeError: unreachable). Peak resident memory (VmHWM) 4,295,732 to 4,328,480 kB: the 4 GB wasm32 limit (MAXIMUM_MEMORY=4GB) and Node own memory."
+ },
+ "history": {
+  "method": "Each face, edge and vertex of the last boolean's result is traced through each step's Modified and Generated lists (History::modified_from and History::generated_from) to the base, the annulus or the tool's element, and a tool element to its roles (ThreadRole). A label reads from the input to the result, one history name per step.",
+  "no_history": 0,
+  "named_by_generated": {
+   "a_edges": "4 to 8 per input: intersection curves of a groove face (OuterFace 2 to 4, UpperFlank 1 to 2, LowerFlank 1 to 3; one EndFace and one InnerFace on the cap) with a face of the base, Generated from both",
+   "a_vertices": "24 to 42 per input: the groove's bore helices (InnerLower, InnerUpper, 8 to 18 of each) crossing the bore's edges (on the through M8, 18 = 16 seam crossings and the circle at each end face), Generated from the helix and the base edge; the root helices (OuterLower, OuterUpper, 1 to 2 of each), two EndEdge and one InnerUpper on the cap and one Ruling on the counterbore crossing a base face; and 1 to 2 where a division edge without a role meets a base face (on the cap also a base edge)",
+   "b_vertices": "10 to 78 per input: the tooth's root helices (InnerLower and InnerUpper external, OuterLower and OuterUpper internal) crossing the annulus's seam line on the root cylinder, Generated from the helix edge and from the step 0 edge that the annulus's edge became",
+   "b_edges": "none: every edge of (b) is Modified from one input",
+   "both_modified_and_generated": 0
+  },
+  "settled_by_kernel_md": [
+   "One edge per tooth copy carries both EndEdge and Ruling (by GeneratedFromVertex): fbd7d46's wire walks the upper helix reversed. Section 3.4.14 item 5.4 builds every edge forward and settles it (open issue 22 and open issue 21 (a)).",
+   "The division's added edges have no role (tool Edge without a role, one per divided piece): section 3.4.14 item 6 gives each Across by adjacency."
+  ],
+  "round_1_correction": "Round 1's tally read Modified only and called the Generated elements 'no history' ((a) edges 4 to 8 and vertices 24 to 42, (b) vertices 10 to 78). Every one of them is named by Generated.",
+  "measured_at": "8298b0e",
+  "end_box_fuse": "Section 8.2's end box, a later boolean: in every (b) input the first copy's tooth EndFace has one image in the slot's result, and the end box's fuse deletes it (IsDeleted in the fuse's history of its first argument): the box's face lies in the end face's plane and covers it."
+ },
+ "round_1_check": {
+  "history-ignores-generated": "fixed in 07000b5 and re-measured: no element is without history; the Generated elements are listed under history",
+  "history-findings-already-settled": "agreed: attributed to fbd7d46's code and section 3.4.14 items 5.4 and 6",
+  "left-hand-pass-depends-on-mirrored-frame": "argued under interpretations, with the fallback to the third Decision case",
+  "internal-annulus-reading": "kept flagged, with the literal reading's sleeve and the 5 inputs where the readings differ",
+  "oom-rows-node-and-polls-inferred": "all 6 run under Node at 07000b5: each aborts the module (36.0 to 48.7 s), external M8 (a) at 4,291,428 kB peak; polls up to the exception not reported (the shim would have to return them with the error). Re-measured at 8298b0e: each of the six aborts after 34.9 to 51.1 s, peak 4,295,732 to 4,328,480 kB (node_aborts)",
+  "native-set-two-outliers": "noted; a fourth quiet set at 07000b5 checks the medians (13 of 15 rows within 2 percent; cap (a) +12.9 and external M3 (b) -9.6 percent). Superseded: every set was taken again at 8298b0e (times, loads)",
+  "patch-header-missing": "fixed: thread-ends.patch now starts with section 8.1 item 1's header lines"
+ },
+ "measured_at": "8298b0e",
+ "round_2_check": {
+  "b-box-fuse-misses-thread": "agreed and fixed in 8298b0e: the mouth box stays for both constructions and touches only (b)'s plain end face; (b) also fuses section 8.2's end box to the slot's result, against the first copy's tooth EndFace: AsBuilt, 0 open mesh edges, one solid on all 10 (b) inputs, the end face deleted by the fuse; no verdict changes",
+  "untimed-and-miscounted-failure-rows": "agreed and fixed: all six memory-exhausting groove cuts timed natively to their failure (one set of 5 each, own process, ulimit -v 6000000): 20.9 to 34.7 s; the decreasing-angle left (a) (17.145 ms, StdFail_NotDone) ran in the mirrored-frame (a) process because the bench selects rows by substring; the record sentence corrected",
+  "node-left-a-skip-reason": "agreed and fixed in 8298b0e: the Node overlap rule applies only where the groove reaches the cut; the decreasing-angle left (a) row runs under Node: 38.377 ms to StdFail_NotDone (sets 62.997, 38.377, 36.573), and the Node test fails the same way"
+ }
+}

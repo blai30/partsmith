@@ -1,0 +1,2238 @@
+{
+ "spike": "extents-follow-up",
+ "section": "kernel.md 8.10",
+ "date": "2026-12-12",
+ "branch": "spike/kernel-extents-follow-up",
+ "base": "2a8c069",
+ "first_commit": "d658cb3",
+ "first_commit_source": "003f9ac (spike/kernel-prism-extents): the split prism and DraftAngle shim and facade, without BRepFeat, ThruSections, tests, bench rows or main",
+ "spike_commit": "bf7638d",
+ "last_commit": "917bb74",
+ "machine": {
+  "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+  "cores": 4,
+  "kernel": "Linux 6.18.44-fc-v1607",
+  "memory_bytes": 16868585472,
+  "load_before_sets": {
+   "native": [
+    "0.44",
+    "0.49",
+    "0.49"
+   ],
+   "node": [
+    "0.49",
+    "0.43",
+    "0.48"
+   ]
+  }
+ },
+ "toolchain": {
+  "rustc": "rustc 1.97.0 (2d8144b78 2026-07-07)",
+  "emcc": "4.0.15 (09f52557f0d48b65b8c724853ed8f4e8bf80e669)",
+  "node": "v22.23.4",
+  "occt": "7.9.3, /opt/occt/7.9.3/native and /opt/occt/7.9.3/wasm, unpatched by the spike"
+ },
+ "method": {
+  "time": "release, cargo bench -p partsmith-occt-sys --bench budgets -- extents-follow-up natively and with --target wasm32-unknown-emscripten under Node, 5 runs per row, three sets each, the median of the three set medians, each set once the 1-minute load average was below 0.5, at 917bb74",
+  "polls": "native release, an interrupt never requested: count, time to the first poll, longest gap, time after the last; median of the three sets' medians and the largest in any run; a call that fails keeps its polls until the failure (FailedPolls reads the recorder as the exception leaves the call's frame), since check round 2's M1",
+  "parity": "release test outputs natively and under Node at 917bb74, every line a run prints after its name (untimed poll lines compared apart, as check round 1 counted), ADR 0042's rule (counts equal, other numbers within 1e-9 relative with a floor of 1e-9 absolute)",
+  "size": "scripts/build-wasm.sh at 917bb74, once per construction (main keeping only that construction's call, without the profile builders) and once whole"
+ },
+ "runs": {
+  "box-top-down split": {
+   "poll_count_in_test": 632,
+   "history": "Faces {\"FirstShape + target Modified\": 1, \"profile Generated\": 4, \"target Modified\": 1}; Edges {\"FirstShape\": 4, \"profile Generated\": 4, \"profile Generated + target Generated\": 4}; Vertexs {\"FirstShape\": 4, \"profile Generated + target Generated\": 4}",
+   "roles": "1=Lateral { edge: 1 } 2=StartCap 2=Target { face: 6 } 3=Lateral { edge: 2 } 4=Target { face: 5 } 5=Lateral { edge: 4 } 6=Lateral { edge: 3 }",
+   "parity": "faces=6 edges=12 vertices=8 volume=80000.0 area=13200.0 min=[0.0, 0.0, -20.0] max=[80.0, 50.0, 0.0]",
+   "checks": {
+    "valid": {
+     "passes": true,
+     "measured": "AsBuilt, is_valid true, 1 solids"
+    },
+    "closed": {
+     "passes": true,
+     "measured": "Ok(0) open mesh edges"
+    },
+    "end": {
+     "passes": true,
+     "measured": "2 target faces at most 0.0 mm from their faces"
+    },
+    "generated": {
+     "passes": true,
+     "measured": "4 lateral faces, 4 in one profile edge's Generated; 5 of 6 faces have one role"
+    }
+   },
+   "verdict": "fails",
+   "failures": [],
+   "outcome": "builds",
+   "native_sets_ms": [
+    5.664,
+    5.366,
+    5.423
+   ],
+   "native_ms": 5.423,
+   "polls": {
+    "count": [
+     632
+    ],
+    "first_ms": 0.000297,
+    "first_most_ms": 0.000633,
+    "longest_ms": 1.385,
+    "longest_most_ms": 1.456,
+    "last_ms": 0.037189,
+    "last_most_ms": 0.043923,
+    "unpolled_ms": 1.385,
+    "unpolled_most_ms": 1.456
+   },
+   "node_sets_ms": [
+    11.0,
+    11.258,
+    11.212
+   ],
+   "node_ms": 11.212
+  },
+  "box-top-up split": {
+   "outcome": "Failed extrude_to failed: Partsmith_TargetPartlyReached: Only part of the profile meets the face or shape the extrusion ends on.",
+   "verdict": "fails",
+   "failures": [
+    "wrong status: extrude_to failed: Partsmith_TargetPartlyReached: Only part of the profile meets the face or shape the extrusion ends on."
+   ],
+   "native_sets_ms": [
+    2.738,
+    2.68,
+    2.685
+   ],
+   "native_ms": 2.685,
+   "node_sets_ms": [
+    5.515,
+    5.704,
+    5.649
+   ],
+   "node_ms": 5.649,
+   "polls": {
+    "count": [
+     412
+    ],
+    "first_ms": 0.000329,
+    "first_most_ms": 0.00061,
+    "longest_ms": 1.345,
+    "longest_most_ms": 1.46,
+    "last_ms": 0.027721,
+    "last_most_ms": 0.042268,
+    "unpolled_ms": 1.345,
+    "unpolled_most_ms": 1.46
+   },
+   "poll_count_in_test": 412
+  },
+  "cone-full split": {
+   "outcome": "Failed extrude_to failed: Partsmith_TargetPartlyReached: Only part of the profile meets the face or shape the extrusion ends on.",
+   "verdict": "fails",
+   "failures": [
+    "fails: extrude_to failed: Partsmith_TargetPartlyReached: Only part of the profile meets the face or shape the extrusion ends on."
+   ],
+   "native_sets_ms": [
+    10.975,
+    10.331,
+    10.411
+   ],
+   "native_ms": 10.411,
+   "node_sets_ms": [
+    22.603,
+    32.212,
+    23.05
+   ],
+   "node_ms": 23.05,
+   "polls": {
+    "count": [
+     467
+    ],
+    "first_ms": 0.00038,
+    "first_most_ms": 0.005126,
+    "longest_ms": 0.862515,
+    "longest_most_ms": 1.078,
+    "last_ms": 4.133,
+    "last_most_ms": 6.765,
+    "unpolled_ms": 4.133,
+    "unpolled_most_ms": 6.765
+   },
+   "poll_count_in_test": 467
+  },
+  "cone-full heights-attempt": {
+   "poll_count_in_test": 494,
+   "history": "Faces {\"FirstShape\": 1, \"cutting face Modified\": 1, \"profile Generated\": 4}; Edges {\"FirstShape\": 4, \"cutting face Generated + profile Generated\": 4, \"profile Generated\": 4}; Vertexs {\"FirstShape\": 4, \"cutting face Generated + profile Generated\": 4}",
+   "roles": "1=Lateral { edge: 1 } 2=StartCap 3=Lateral { edge: 2 } 4=EndCap 5=Lateral { edge: 4 } 6=Lateral { edge: 3 }",
+   "parity": "faces=6 edges=12 vertices=8 volume=252309.8882891716 area=25885.9799406943 min=[0.0, -4.263256414560601e-14, 0.0] max=[80.0, 50.0, 94.41204394940642]",
+   "faces_on_target_surface": "faces on the target's surface [4], plane angles about Z []",
+   "checks": {
+    "valid": {
+     "passes": true,
+     "measured": "AsBuilt, is_valid true, 1 solids"
+    },
+    "closed": {
+     "passes": true,
+     "measured": "Ok(0) open mesh edges"
+    },
+    "end": {
+     "passes": true,
+     "measured": "1 end caps at most 6.51223174224333e-14 mm from the target's surface"
+    },
+    "generated": {
+     "passes": true,
+     "measured": "4 lateral faces, 4 in one profile edge's Generated; 6 of 6 faces have one role"
+    }
+   },
+   "verdict": "passes",
+   "failures": [],
+   "outcome": "builds",
+   "native_sets_ms": [
+    11.799,
+    11.443,
+    11.234
+   ],
+   "native_ms": 11.443,
+   "polls": {
+    "count": [
+     494
+    ],
+    "first_ms": 0.000375,
+    "first_most_ms": 0.00059,
+    "longest_ms": 2.109,
+    "longest_most_ms": 2.799,
+    "last_ms": 0.039309,
+    "last_most_ms": 0.098633,
+    "unpolled_ms": 2.109,
+    "unpolled_most_ms": 2.799
+   },
+   "node_sets_ms": [
+    21.809,
+    22.374,
+    22.379
+   ],
+   "node_ms": 22.374
+  },
+  "cone-never split": {
+   "outcome": "Failed extrude_to failed: Partsmith_TargetNotReached: The extrusion meets no point of the face or shape it ends on.",
+   "verdict": "passes",
+   "failures": [],
+   "native_sets_ms": [
+    0.522,
+    0.637,
+    0.522
+   ],
+   "native_ms": 0.522,
+   "node_sets_ms": [
+    1.244,
+    1.243,
+    1.256
+   ],
+   "node_ms": 1.244,
+   "polls": {
+    "count": [
+     143
+    ],
+    "first_ms": 0.000165,
+    "first_most_ms": 0.000575,
+    "longest_ms": 0.156485,
+    "longest_most_ms": 0.234092,
+    "last_ms": 0.010961,
+    "last_most_ms": 0.043534,
+    "unpolled_ms": 0.156485,
+    "unpolled_most_ms": 0.234092
+   },
+   "poll_count_in_test": 143
+  },
+  "cone-never heights-attempt": {
+   "outcome": "Failed extrude_to failed: Partsmith_TargetNotReached: The extrusion meets no point of the face or shape it ends on.",
+   "verdict": "passes",
+   "failures": [],
+   "native_sets_ms": [
+    0.52,
+    0.498,
+    0.499
+   ],
+   "native_ms": 0.499,
+   "node_sets_ms": [
+    1.222,
+    1.242,
+    1.205
+   ],
+   "node_ms": 1.222,
+   "polls": {
+    "count": [
+     143
+    ],
+    "first_ms": 0.000113,
+    "first_most_ms": 0.000278,
+    "longest_ms": 0.138261,
+    "longest_most_ms": 0.203984,
+    "last_ms": 0.010928,
+    "last_most_ms": 0.015454,
+    "unpolled_ms": 0.138261,
+    "unpolled_most_ms": 0.203984
+   },
+   "poll_count_in_test": 143
+  },
+  "cone-part split": {
+   "outcome": "Failed extrude_to failed: Partsmith_TargetPartlyReached: Only part of the profile meets the face or shape the extrusion ends on.",
+   "verdict": "passes",
+   "failures": [],
+   "native_sets_ms": [
+    10.668,
+    10.583,
+    10.27
+   ],
+   "native_ms": 10.583,
+   "node_sets_ms": [
+    19.806,
+    20.22,
+    19.969
+   ],
+   "node_ms": 19.969,
+   "polls": {
+    "count": [
+     537
+    ],
+    "first_ms": 0.000448,
+    "first_most_ms": 0.000668,
+    "longest_ms": 0.908464,
+    "longest_most_ms": 1.852,
+    "last_ms": 3.549,
+    "last_most_ms": 4.436,
+    "unpolled_ms": 3.549,
+    "unpolled_most_ms": 4.436
+   },
+   "poll_count_in_test": 537
+  },
+  "cone-part heights-attempt": {
+   "outcome": "Failed extrude_to failed: Partsmith_TargetPartlyReached: Only part of the profile meets the face or shape the extrusion ends on.",
+   "verdict": "passes",
+   "failures": [],
+   "native_sets_ms": [
+    11.34,
+    11.016,
+    10.835
+   ],
+   "native_ms": 11.016,
+   "node_sets_ms": [
+    20.457,
+    20.52,
+    20.218
+   ],
+   "node_ms": 20.457,
+   "polls": {
+    "count": [
+     558
+    ],
+    "first_ms": 0.00041,
+    "first_most_ms": 0.000726,
+    "longest_ms": 0.912038,
+    "longest_most_ms": 1.01,
+    "last_ms": 3.373,
+    "last_most_ms": 3.686,
+    "unpolled_ms": 3.373,
+    "unpolled_most_ms": 3.686
+   },
+   "poll_count_in_test": 558
+  },
+  "ellipse-block split": {
+   "poll_count_in_test": 175,
+   "history": "Faces {\"FirstShape\": 1, \"cutting face Modified\": 1, \"profile Generated\": 1}; Edges {\"FirstShape\": 1, \"cutting face Generated + profile Generated\": 1, \"profile Generated\": 1}; Vertexs {\"FirstShape\": 1, \"cutting face Generated + profile Generated\": 1}",
+   "roles": "1=Lateral { edge: 1 } 2=StartCap 3=EndCap",
+   "parity": "faces=3 edges=3 vertices=2 volume=4712.386673804076 area=1767.4732070047473 min=[-7.000000197637208, -1.000000320994743, -1e-7] max=[13.000000100000618, 9.00000032099406, 30.0000001]",
+   "faces_on_target_surface": "faces on the target's surface [3], plane angles about Z [\"-0.0\"]",
+   "checks": {
+    "valid": {
+     "passes": true,
+     "measured": "AsBuilt, is_valid true, 1 solids"
+    },
+    "closed": {
+     "passes": false,
+     "measured": "Err(\"tessellate failed: StdFail_NotDone: BRepMesh_IncrementalMesh gave face 1 no triangulation\") open mesh edges"
+    },
+    "end": {
+     "passes": true,
+     "measured": "1 end caps at most 0.0 mm from the target's surface"
+    },
+    "generated": {
+     "passes": true,
+     "measured": "1 lateral faces, 1 in one profile edge's Generated; 3 of 3 faces have one role"
+    },
+    "volume": {
+     "passes": true,
+     "measured": "volume 4712.386673804076 against 4712.38898038469, 4.895e-7 relative"
+    }
+   },
+   "verdict": "fails",
+   "failures": [
+    "closed: Err(\"tessellate failed: StdFail_NotDone: BRepMesh_IncrementalMesh gave face 1 no triangulation\") open mesh edges"
+   ],
+   "outcome": "builds",
+   "native_sets_ms": [
+    20.543,
+    19.504,
+    19.192
+   ],
+   "native_ms": 19.504,
+   "polls": {
+    "count": [
+     175
+    ],
+    "first_ms": 0.000382,
+    "first_most_ms": 0.000752,
+    "longest_ms": 11.156,
+    "longest_most_ms": 13.95,
+    "last_ms": 0.028038,
+    "last_most_ms": 0.048499,
+    "unpolled_ms": 11.156,
+    "unpolled_most_ms": 13.95
+   },
+   "node_sets_ms": [
+    41.428,
+    40.975,
+    42.105
+   ],
+   "node_ms": 41.428
+  },
+  "ellipse-roll split": {
+   "poll_count_in_test": 192,
+   "history": "Faces {\"FirstShape\": 1, \"cutting face Modified\": 1, \"profile Generated\": 1}; Edges {\"FirstShape\": 1, \"cutting face Generated + profile Generated\": 1, \"profile Generated\": 1}; Vertexs {\"FirstShape\": 1, \"cutting face Generated + profile Generated\": 1}",
+   "roles": "1=Lateral { edge: 1 } 2=StartCap 3=EndCap",
+   "parity": "faces=3 edges=3 vertices=2 volume=6889.214741349368 area=2453.7255133698845 min=[-7.0000001, -1.0000001, -1e-7] max=[13.0000001, 9.0000001, 45.92597676144134]",
+   "faces_on_target_surface": "faces on the target's surface [3], plane angles about Z []",
+   "checks": {
+    "valid": {
+     "passes": true,
+     "measured": "AsBuilt, is_valid true, 1 solids"
+    },
+    "closed": {
+     "passes": false,
+     "measured": "Err(\"tessellate failed: StdFail_NotDone: BRepMesh_IncrementalMesh gave face 1 no triangulation\") open mesh edges"
+    },
+    "end": {
+     "passes": true,
+     "measured": "1 end caps at most 2.339173756553669e-9 mm from the target's surface"
+    },
+    "generated": {
+     "passes": true,
+     "measured": "1 lateral faces, 1 in one profile edge's Generated; 3 of 3 faces have one role"
+    }
+   },
+   "verdict": "fails",
+   "failures": [
+    "closed: Err(\"tessellate failed: StdFail_NotDone: BRepMesh_IncrementalMesh gave face 1 no triangulation\") open mesh edges"
+   ],
+   "outcome": "builds",
+   "native_sets_ms": [
+    41.526,
+    40.153,
+    41.165
+   ],
+   "native_ms": 41.165,
+   "polls": {
+    "count": [
+     192
+    ],
+    "first_ms": 0.00052,
+    "first_most_ms": 0.000786,
+    "longest_ms": 27.991,
+    "longest_most_ms": 29.014,
+    "last_ms": 0.025945,
+    "last_most_ms": 0.038092,
+    "unpolled_ms": 27.991,
+    "unpolled_most_ms": 29.014
+   },
+   "node_sets_ms": [
+    84.275,
+    84.296,
+    85.142
+   ],
+   "node_ms": 84.296
+  },
+  "ellipse-taper-in draft": {
+   "outcome": "Failed extrude_to failed: StdFail_NotDone: BRepOffsetAPI_DraftAngle could not add the face of profile edge 1: Draft_FaceRecomputation",
+   "verdict": "fails",
+   "failures": [
+    "fails: extrude_to failed: StdFail_NotDone: BRepOffsetAPI_DraftAngle could not add the face of profile edge 1: Draft_FaceRecomputation"
+   ],
+   "native_sets_ms": [
+    0.191,
+    0.219,
+    0.201
+   ],
+   "native_ms": 0.201,
+   "node_sets_ms": [
+    0.483,
+    0.465,
+    0.506
+   ],
+   "node_ms": 0.483,
+   "polls": {
+    "count": [
+     4
+    ],
+    "first_ms": 0.000103,
+    "first_most_ms": 0.000559,
+    "longest_ms": 0.148486,
+    "longest_most_ms": 0.35386,
+    "last_ms": 0.009533,
+    "last_most_ms": 0.012947,
+    "unpolled_ms": 0.148486,
+    "unpolled_most_ms": 0.35386
+   },
+   "poll_count_in_test": 4
+  },
+  "ellipse-taper-out draft": {
+   "outcome": "Failed extrude_to failed: StdFail_NotDone: BRepOffsetAPI_DraftAngle could not add the face of profile edge 1: Draft_FaceRecomputation",
+   "verdict": "fails",
+   "failures": [
+    "fails: extrude_to failed: StdFail_NotDone: BRepOffsetAPI_DraftAngle could not add the face of profile edge 1: Draft_FaceRecomputation"
+   ],
+   "native_sets_ms": [
+    0.037,
+    0.038,
+    0.037
+   ],
+   "native_ms": 0.037,
+   "node_sets_ms": [
+    0.092,
+    0.076,
+    0.103
+   ],
+   "node_ms": 0.092,
+   "polls": {
+    "count": [
+     3
+    ],
+    "first_ms": 7.5e-05,
+    "first_most_ms": 0.000849,
+    "longest_ms": 0.017602,
+    "longest_most_ms": 0.062551,
+    "last_ms": 0.007211,
+    "last_most_ms": 0.084363,
+    "unpolled_ms": 0.017602,
+    "unpolled_most_ms": 0.084363
+   },
+   "poll_count_in_test": 3
+  },
+  "rect-taper-block draft": {
+   "poll_count_in_test": 669,
+   "history": "Faces {\"FirstShape\": 1, \"profile Generated\": 4, \"target Modified\": 1}; Edges {\"FirstShape\": 4, \"profile Generated\": 4, \"profile Generated + target Generated\": 4}; Vertexs {\"FirstShape\": 4, \"profile Generated + target Generated\": 4}",
+   "roles": "1=Lateral { edge: 1 } 2=StartCap 3=Lateral { edge: 2 } 4=Target { face: 5 } 5=Lateral { edge: 4 } 6=Lateral { edge: 3 }",
+   "parity": "faces=6 edges=12 vertices=8 volume=130511.72721737302 area=16855.923948451225 min=[-2.624659905777724, -2.6246599057777296, -4.440892098500626e-16] max=[82.62465990577773, 52.62465990577773, 30.000000000000007]",
+   "checks": {
+    "valid": {
+     "passes": true,
+     "measured": "AsBuilt, is_valid true, 1 solids"
+    },
+    "closed": {
+     "passes": true,
+     "measured": "Ok(0) open mesh edges"
+    },
+    "end": {
+     "passes": true,
+     "measured": "1 target faces at most 0.0 mm from their faces"
+    },
+    "generated": {
+     "passes": true,
+     "measured": "4 lateral faces, 4 in one profile edge's Generated; 6 of 6 faces have one role"
+    },
+    "taper": {
+     "passes": true,
+     "measured": "taper error 1.249000902703301e-16 rad"
+    }
+   },
+   "verdict": "passes",
+   "failures": [],
+   "outcome": "builds",
+   "native_sets_ms": [
+    6.234,
+    6.037,
+    6.184
+   ],
+   "native_ms": 6.184,
+   "polls": {
+    "count": [
+     669
+    ],
+    "first_ms": 0.000337,
+    "first_most_ms": 0.000646,
+    "longest_ms": 1.358,
+    "longest_most_ms": 1.465,
+    "last_ms": 0.038723,
+    "last_most_ms": 0.059779,
+    "unpolled_ms": 1.358,
+    "unpolled_most_ms": 1.465
+   },
+   "node_sets_ms": [
+    11.598,
+    11.674,
+    11.618
+   ],
+   "node_ms": 11.618
+  },
+  "rect-taper-roll draft": {
+   "poll_count_in_test": 498,
+   "history": "Faces {\"FirstShape\": 1, \"cutting face Modified\": 1, \"profile Generated\": 4}; Edges {\"FirstShape\": 4, \"cutting face Generated + profile Generated\": 4, \"profile Generated\": 4}; Vertexs {\"FirstShape\": 4, \"cutting face Generated + profile Generated\": 4}",
+   "roles": "1=Lateral { edge: 1 } 2=StartCap 3=Lateral { edge: 2 } 4=EndCap 5=Lateral { edge: 4 } 6=Lateral { edge: 3 }",
+   "parity": "faces=6 edges=12 vertices=8 volume=190920.24511006757 area=21935.78249106363 min=[-4.161237257746224, -4.161237257746233, -4.440892098500626e-16] max=[84.16123725774624, 54.16123725774623, 47.563159500238456]",
+   "faces_on_target_surface": "faces on the target's surface [4], plane angles about Z []",
+   "checks": {
+    "valid": {
+     "passes": true,
+     "measured": "AsBuilt, is_valid true, 1 solids"
+    },
+    "closed": {
+     "passes": true,
+     "measured": "Ok(0) open mesh edges"
+    },
+    "end": {
+     "passes": true,
+     "measured": "1 end caps at most 5.411332257568737e-14 mm from the target's surface"
+    },
+    "generated": {
+     "passes": true,
+     "measured": "4 lateral faces, 4 in one profile edge's Generated; 6 of 6 faces have one role"
+    },
+    "taper": {
+     "passes": true,
+     "measured": "taper error 1.249000902703301e-16 rad"
+    }
+   },
+   "verdict": "passes",
+   "failures": [],
+   "outcome": "builds",
+   "native_sets_ms": [
+    7.518,
+    7.199,
+    7.261
+   ],
+   "native_ms": 7.261,
+   "polls": {
+    "count": [
+     498
+    ],
+    "first_ms": 0.000335,
+    "first_most_ms": 0.00045,
+    "longest_ms": 2.131,
+    "longest_most_ms": 2.313,
+    "last_ms": 0.037015,
+    "last_most_ms": 0.045356,
+    "unpolled_ms": 2.131,
+    "unpolled_most_ms": 2.313
+   },
+   "node_sets_ms": [
+    13.731,
+    13.84,
+    13.722
+   ],
+   "node_ms": 13.731
+  },
+  "ring-coaxial-cylinder split": {
+   "outcome": "Failed revolve_to failed: Partsmith_TargetPartlyReached: Only part of the profile meets the face or shape the extrusion ends on.",
+   "verdict": "passes",
+   "failures": [],
+   "native_sets_ms": [
+    5.894,
+    5.844,
+    5.961
+   ],
+   "native_ms": 5.894,
+   "node_sets_ms": [
+    11.568,
+    11.675,
+    11.51
+   ],
+   "node_ms": 11.568,
+   "expected": "CannotEnd: TargetPartlyReached or TargetNotReached, never a solid (section 3.4.3 item 5's outcome for a target no revolution can end on)",
+   "cause": "scratch probe: the split gives two concentric rings (3926.991 and 5497.787 mm3, inside and outside radius 15), each starting and ending at the profile, so each came back to the profile; their faces on the cylinder have 0 of 96 samples outside the target",
+   "polls": {
+    "count": [
+     862
+    ],
+    "first_ms": 0.00034,
+    "first_most_ms": 0.000561,
+    "longest_ms": 0.168322,
+    "longest_most_ms": 0.222884,
+    "last_ms": 2.142,
+    "last_most_ms": 2.23,
+    "unpolled_ms": 2.142,
+    "unpolled_most_ms": 2.23
+   },
+   "poll_count_in_test": 862
+  },
+  "ring-coaxial-cylinder feature": {
+   "outcome": "Failed revolve_to failed: StdFail_NotDone: BRepFeat_MakeRevol failed: BRepFeat_IncDirection",
+   "verdict": "fails",
+   "failures": [
+    "fails: revolve_to failed: StdFail_NotDone: BRepFeat_MakeRevol failed: BRepFeat_IncDirection"
+   ],
+   "native_sets_ms": [
+    3.474,
+    3.49,
+    3.428
+   ],
+   "native_ms": 3.474,
+   "node_sets_ms": [
+    6.148,
+    6.174,
+    6.104
+   ],
+   "node_ms": 6.148,
+   "expected": "CannotEnd",
+   "polls": {
+    "count": [
+     3
+    ],
+    "first_ms": 0.000549,
+    "first_most_ms": 0.000638,
+    "longest_ms": 0.047212,
+    "longest_most_ms": 0.073803,
+    "last_ms": 3.395,
+    "last_most_ms": 3.485,
+    "unpolled_ms": 3.395,
+    "unpolled_most_ms": 3.485
+   },
+   "poll_count_in_test": 3
+  },
+  "ring-plane-1mm split": {
+   "poll_count_in_test": 906,
+   "history": "Faces {\"cutting face Modified\": 1, \"profile Generated\": 4, \"profile Modified\": 1}; Edges {\"FirstShape + profile Modified\": 2, \"cutting face Generated + profile Generated\": 4, \"profile Generated\": 4, \"profile Modified\": 2}; Vertexs {\"FirstShape + profile Modified\": 4, \"cutting face Generated + profile Generated\": 4}",
+   "roles": "1=Lateral { edge: 1 } 2=StartCap 3=Lateral { edge: 2 } 4=EndCap 5=Lateral { edge: 4 } 6=Lateral { edge: 3 }",
+   "parity": "faces=6 edges=12 vertices=8 volume=1670.879999392396 area=868.6073007461997 min=[4.108911781748662, 0.0, -6e-7] max=[20.0, 17.798843892006193, 10.0000006]",
+   "faces_on_target_surface": "faces on the target's surface [4], plane angles about Z [\"1.0471975511965976\"]",
+   "checks": {
+    "valid": {
+     "passes": true,
+     "measured": "AsBuilt, is_valid true, 1 solids"
+    },
+    "closed": {
+     "passes": true,
+     "measured": "Ok(0) open mesh edges"
+    },
+    "end": {
+     "passes": true,
+     "measured": "1 end caps at most 1.7763568394002505e-15 mm from the target's surface"
+    },
+    "generated": {
+     "passes": true,
+     "measured": "4 lateral faces, 4 in one profile edge's Generated; 6 of 6 faces have one role"
+    }
+   },
+   "verdict": "passes",
+   "failures": [],
+   "outcome": "builds",
+   "native_sets_ms": [
+    6.934,
+    6.932,
+    6.975
+   ],
+   "native_ms": 6.934,
+   "polls": {
+    "count": [
+     906
+    ],
+    "first_ms": 0.000411,
+    "first_most_ms": 0.000474,
+    "longest_ms": 2.442,
+    "longest_most_ms": 2.512,
+    "last_ms": 0.042428,
+    "last_most_ms": 0.058673,
+    "unpolled_ms": 2.442,
+    "unpolled_most_ms": 2.512
+   },
+   "node_sets_ms": [
+    13.786,
+    13.847,
+    14.072
+   ],
+   "node_ms": 13.847
+  },
+  "ring-plane-1mm feature": {
+   "poll_count_in_test": 5,
+   "history": "Faces {\"none\": 5, \"profile Modified\": 1}; Edges {\"none\": 8, \"profile Modified\": 4}; Vertexs {\"none\": 4, \"profile Modified\": 4}",
+   "roles": "2=StartCap",
+   "parity": "faces=6 edges=12 vertices=8 volume=1670.879999392396 area=868.6073007461997 min=[4.108911781748662, 0.0, -6e-7] max=[20.0, 17.798843892006193, 10.0000006]",
+   "faces_on_target_surface": "faces on the target's surface [4], plane angles about Z [\"1.0471975511965976\"]",
+   "checks": {
+    "valid": {
+     "passes": true,
+     "measured": "AsBuilt, is_valid true, 1 solids"
+    },
+    "closed": {
+     "passes": true,
+     "measured": "Ok(0) open mesh edges"
+    },
+    "end": {
+     "passes": false,
+     "measured": "0 end caps at most 0.0 mm from the target's surface"
+    },
+    "generated": {
+     "passes": false,
+     "measured": "5 lateral faces, 0 in one profile edge's Generated; 1 of 6 faces have one role"
+    }
+   },
+   "verdict": "fails",
+   "failures": [
+    "end: 0 end caps at most 0.0 mm from the target's surface",
+    "generated: 5 lateral faces, 0 in one profile edge's Generated; 1 of 6 faces have one role"
+   ],
+   "outcome": "builds",
+   "native_sets_ms": [
+    5.599,
+    5.505,
+    5.508
+   ],
+   "native_ms": 5.508,
+   "polls": {
+    "count": [
+     5
+    ],
+    "first_ms": 0.000394,
+    "first_most_ms": 0.000505,
+    "longest_ms": 4.919,
+    "longest_most_ms": 5.021,
+    "last_ms": 0.031828,
+    "last_most_ms": 0.033067,
+    "unpolled_ms": 4.919,
+    "unpolled_most_ms": 5.021
+   },
+   "node_sets_ms": [
+    9.82,
+    10.009,
+    9.909
+   ],
+   "node_ms": 9.909
+  },
+  "ring-plane-60 split": {
+   "poll_count_in_test": 906,
+   "history": "Faces {\"cutting face Modified\": 1, \"profile Generated\": 4, \"profile Modified\": 1}; Edges {\"FirstShape + profile Modified\": 2, \"cutting face Generated + profile Generated\": 4, \"profile Generated\": 4, \"profile Modified\": 2}; Vertexs {\"FirstShape + profile Modified\": 4, \"cutting face Generated + profile Generated\": 4}",
+   "roles": "1=Lateral { edge: 1 } 2=StartCap 3=Lateral { edge: 2 } 4=EndCap 5=Lateral { edge: 4 } 6=Lateral { edge: 3 }",
+   "parity": "faces=6 edges=12 vertices=8 volume=1570.7964394682213 area=828.3185744170703 min=[5.000000000000001, 0.0, -6e-7] max=[20.0, 17.32050807568877, 10.0000006]",
+   "faces_on_target_surface": "faces on the target's surface [4], plane angles about Z [\"1.0471975511965976\"]",
+   "checks": {
+    "valid": {
+     "passes": true,
+     "measured": "AsBuilt, is_valid true, 1 solids"
+    },
+    "closed": {
+     "passes": true,
+     "measured": "Ok(0) open mesh edges"
+    },
+    "end": {
+     "passes": true,
+     "measured": "1 end caps at most 1.7763568394002505e-15 mm from the target's surface"
+    },
+    "generated": {
+     "passes": true,
+     "measured": "4 lateral faces, 4 in one profile edge's Generated; 6 of 6 faces have one role"
+    },
+    "angle": {
+     "passes": true,
+     "measured": "end cap planes 0.0 rad from 1.0471975511965976"
+    }
+   },
+   "verdict": "passes",
+   "failures": [],
+   "outcome": "builds",
+   "native_sets_ms": [
+    6.901,
+    6.877,
+    7.18
+   ],
+   "native_ms": 6.901,
+   "polls": {
+    "count": [
+     906
+    ],
+    "first_ms": 0.000307,
+    "first_most_ms": 0.000388,
+    "longest_ms": 2.402,
+    "longest_most_ms": 2.594,
+    "last_ms": 0.041062,
+    "last_most_ms": 0.053536,
+    "unpolled_ms": 2.402,
+    "unpolled_most_ms": 2.594
+   },
+   "node_sets_ms": [
+    13.802,
+    13.983,
+    13.904
+   ],
+   "node_ms": 13.904
+  },
+  "ring-plane-60 feature": {
+   "poll_count_in_test": 5,
+   "history": "Faces {\"none\": 5, \"profile Modified\": 1}; Edges {\"none\": 8, \"profile Modified\": 4}; Vertexs {\"none\": 4, \"profile Modified\": 4}",
+   "roles": "3=StartCap",
+   "parity": "faces=6 edges=12 vertices=8 volume=1570.7964394682213 area=828.3185744170703 min=[5.000000000000001, 0.0, -6e-7] max=[20.0, 17.32050807568877, 10.0000006]",
+   "faces_on_target_surface": "faces on the target's surface [5], plane angles about Z [\"1.0471975511965976\"]",
+   "checks": {
+    "valid": {
+     "passes": true,
+     "measured": "AsBuilt, is_valid true, 1 solids"
+    },
+    "closed": {
+     "passes": true,
+     "measured": "Ok(0) open mesh edges"
+    },
+    "end": {
+     "passes": false,
+     "measured": "0 end caps at most 0.0 mm from the target's surface"
+    },
+    "generated": {
+     "passes": false,
+     "measured": "5 lateral faces, 0 in one profile edge's Generated; 1 of 6 faces have one role"
+    },
+    "angle": {
+     "passes": false,
+     "measured": "no end cap whose plane can be measured against 1.0471975511965976"
+    }
+   },
+   "verdict": "fails",
+   "failures": [
+    "end: 0 end caps at most 0.0 mm from the target's surface",
+    "generated: 5 lateral faces, 0 in one profile edge's Generated; 1 of 6 faces have one role",
+    "angle: no end cap whose plane can be measured against 1.0471975511965976"
+   ],
+   "outcome": "builds",
+   "native_sets_ms": [
+    5.246,
+    5.266,
+    5.138
+   ],
+   "native_ms": 5.246,
+   "polls": {
+    "count": [
+     5
+    ],
+    "first_ms": 0.00036,
+    "first_most_ms": 0.000482,
+    "longest_ms": 4.643,
+    "longest_most_ms": 6.088,
+    "last_ms": 0.031677,
+    "last_most_ms": 0.094958,
+    "unpolled_ms": 4.643,
+    "unpolled_most_ms": 6.088
+   },
+   "node_sets_ms": [
+    9.567,
+    9.712,
+    9.773
+   ],
+   "node_ms": 9.712
+  },
+  "ring-plane-never split": {
+   "outcome": "Failed revolve_to failed: Partsmith_TargetNotReached: The extrusion meets no point of the face or shape it ends on.",
+   "verdict": "passes",
+   "failures": [],
+   "native_sets_ms": [
+    2.364,
+    2.346,
+    2.392
+   ],
+   "native_ms": 2.364,
+   "node_sets_ms": [
+    4.33,
+    4.327,
+    4.355
+   ],
+   "node_ms": 4.33,
+   "polls": {
+    "count": [
+     608
+    ],
+    "first_ms": 0.000276,
+    "first_most_ms": 0.000533,
+    "longest_ms": 0.148851,
+    "longest_most_ms": 0.230808,
+    "last_ms": 0.047191,
+    "last_most_ms": 0.049242,
+    "unpolled_ms": 0.148851,
+    "unpolled_most_ms": 0.230808
+   },
+   "poll_count_in_test": 608
+  },
+  "ring-plane-never feature": {
+   "outcome": "Failed revolve_to failed: StdFail_NotDone: BRepFeat_MakeRevol failed: BRepFeat_IncDirection",
+   "verdict": "fails",
+   "failures": [
+    "wrong status: revolve_to failed: StdFail_NotDone: BRepFeat_MakeRevol failed: BRepFeat_IncDirection"
+   ],
+   "native_sets_ms": [
+    0.784,
+    0.762,
+    0.824
+   ],
+   "native_ms": 0.784,
+   "node_sets_ms": [
+    1.405,
+    1.447,
+    1.449
+   ],
+   "node_ms": 1.447,
+   "polls": {
+    "count": [
+     3
+    ],
+    "first_ms": 0.000216,
+    "first_most_ms": 0.00047,
+    "longest_ms": 0.053765,
+    "longest_most_ms": 0.067331,
+    "last_ms": 0.693556,
+    "last_most_ms": 0.79642,
+    "unpolled_ms": 0.693556,
+    "unpolled_most_ms": 0.79642
+   },
+   "poll_count_in_test": 3
+  },
+  "ring-post split": {
+   "poll_count_in_test": 892,
+   "history": "Faces {\"cutting face Modified\": 1, \"profile Generated\": 4, \"profile Modified\": 1}; Edges {\"FirstShape + profile Modified\": 2, \"cutting face Generated + profile Generated\": 4, \"profile Generated\": 4, \"profile Modified\": 2}; Vertexs {\"FirstShape + profile Modified\": 4, \"cutting face Generated + profile Generated\": 4}",
+   "roles": "1=Lateral { edge: 1 } 2=StartCap 3=Lateral { edge: 2 } 4=EndCap 5=Lateral { edge: 4 } 6=Lateral { edge: 3 }",
+   "parity": "faces=6 edges=12 vertices=8 volume=821.6840869789638 area=565.4336431118102 min=[8.619953161335614, 0.0, -6e-7] max=[20.0, 12.648197925507938, 10.0000006]",
+   "faces_on_target_surface": "faces on the target's surface [4], plane angles about Z []",
+   "checks": {
+    "valid": {
+     "passes": true,
+     "measured": "AsBuilt, is_valid true, 1 solids"
+    },
+    "closed": {
+     "passes": true,
+     "measured": "Ok(0) open mesh edges"
+    },
+    "end": {
+     "passes": true,
+     "measured": "1 end caps at most 6.4047456679787536e-15 mm from the target's surface"
+    },
+    "generated": {
+     "passes": true,
+     "measured": "4 lateral faces, 4 in one profile edge's Generated; 6 of 6 faces have one role"
+    }
+   },
+   "verdict": "passes",
+   "failures": [],
+   "outcome": "builds",
+   "native_sets_ms": [
+    7.418,
+    7.377,
+    7.411
+   ],
+   "native_ms": 7.411,
+   "polls": {
+    "count": [
+     892
+    ],
+    "first_ms": 0.00036,
+    "first_most_ms": 0.000526,
+    "longest_ms": 2.463,
+    "longest_most_ms": 2.562,
+    "last_ms": 0.036498,
+    "last_most_ms": 0.079955,
+    "unpolled_ms": 2.463,
+    "unpolled_most_ms": 2.562
+   },
+   "node_sets_ms": [
+    14.379,
+    14.52,
+    14.603
+   ],
+   "node_ms": 14.52
+  },
+  "ring-post feature": {
+   "poll_count_in_test": 5,
+   "history": "Faces {\"none\": 5, \"profile Modified\": 1}; Edges {\"none\": 8, \"profile Modified\": 4}; Vertexs {\"none\": 4, \"profile Modified\": 4}",
+   "roles": "2=StartCap",
+   "parity": "faces=6 edges=12 vertices=8 volume=821.6840869789638 area=565.43364311181 min=[8.619953161335614, 0.0, -5.999999999062311e-7] max=[20.0, 12.648197925507938, 10.0000006]",
+   "faces_on_target_surface": "faces on the target's surface [4], plane angles about Z []",
+   "checks": {
+    "valid": {
+     "passes": true,
+     "measured": "AsBuilt, is_valid true, 1 solids"
+    },
+    "closed": {
+     "passes": true,
+     "measured": "Ok(0) open mesh edges"
+    },
+    "end": {
+     "passes": false,
+     "measured": "0 end caps at most 0.0 mm from the target's surface"
+    },
+    "generated": {
+     "passes": false,
+     "measured": "5 lateral faces, 0 in one profile edge's Generated; 1 of 6 faces have one role"
+    }
+   },
+   "verdict": "fails",
+   "failures": [
+    "end: 0 end caps at most 0.0 mm from the target's surface",
+    "generated: 5 lateral faces, 0 in one profile edge's Generated; 1 of 6 faces have one role"
+   ],
+   "outcome": "builds",
+   "native_sets_ms": [
+    4.97,
+    5.022,
+    4.927
+   ],
+   "native_ms": 4.97,
+   "polls": {
+    "count": [
+     5
+    ],
+    "first_ms": 0.000419,
+    "first_most_ms": 0.000514,
+    "longest_ms": 4.429,
+    "longest_most_ms": 4.536,
+    "last_ms": 0.027516,
+    "last_most_ms": 0.028637,
+    "unpolled_ms": 4.429,
+    "unpolled_most_ms": 4.536
+   },
+   "node_sets_ms": [
+    8.832,
+    8.861,
+    8.902
+   ],
+   "node_ms": 8.861
+  },
+  "seam-bore target-frame": {
+   "poll_count_in_test": 495,
+   "history": "Faces {\"FirstShape\": 1, \"cutting face Modified\": 2, \"profile Generated\": 4}; Edges {\"FirstShape\": 4, \"cutting face Generated + profile Generated\": 6, \"cutting face Modified\": 1, \"profile Generated\": 4}; Vertexs {\"FirstShape\": 4, \"cutting face Generated + profile Generated\": 6}",
+   "roles": "1=Lateral { edge: 1 } 2=StartCap 3=Lateral { edge: 2 } 4=EndCap 5=Lateral { edge: 4 } 6=Lateral { edge: 3 } 7=EndCap",
+   "parity": "faces=7 edges=15 vertices=10 volume=23888.421270016872 area=5557.14943036879 min=[30.0, 15.0, 0.0] max=[50.0, 35.00000000000004, 60.0]",
+   "faces_on_target_surface": "faces on the target's surface [4, 7], plane angles about Z []",
+   "checks": {
+    "valid": {
+     "passes": true,
+     "measured": "AsBuilt, is_valid true, 1 solids"
+    },
+    "closed": {
+     "passes": true,
+     "measured": "Ok(0) open mesh edges"
+    },
+    "end": {
+     "passes": true,
+     "measured": "2 end caps at most 4.322062729257126e-14 mm from the target's surface"
+    },
+    "generated": {
+     "passes": true,
+     "measured": "4 lateral faces, 4 in one profile edge's Generated; 7 of 7 faces have one role"
+    }
+   },
+   "verdict": "passes",
+   "failures": [],
+   "outcome": "builds",
+   "native_sets_ms": [
+    7.03,
+    6.398,
+    6.42
+   ],
+   "native_ms": 6.42,
+   "polls": {
+    "count": [
+     495
+    ],
+    "first_ms": 0.000332,
+    "first_most_ms": 0.000744,
+    "longest_ms": 2.412,
+    "longest_most_ms": 2.65,
+    "last_ms": 0.042914,
+    "last_most_ms": 0.076596,
+    "unpolled_ms": 2.412,
+    "unpolled_most_ms": 2.65
+   },
+   "node_sets_ms": [
+    12.745,
+    12.952,
+    12.822
+   ],
+   "node_ms": 12.822
+  },
+  "seam-bore turned-frame": {
+   "poll_count_in_test": 438,
+   "history": "Faces {\"FirstShape\": 1, \"cutting face Modified\": 1, \"profile Generated\": 4}; Edges {\"FirstShape\": 4, \"cutting face Generated + profile Generated\": 4, \"profile Generated\": 4}; Vertexs {\"FirstShape\": 4, \"cutting face Generated + profile Generated\": 4}",
+   "roles": "1=Lateral { edge: 1 } 2=StartCap 3=Lateral { edge: 2 } 4=EndCap 5=Lateral { edge: 4 } 6=Lateral { edge: 3 }",
+   "parity": "faces=6 edges=12 vertices=8 volume=23888.42127001686 area=5557.149430368788 min=[30.0, 15.0, 0.0] max=[50.0, 35.000000000000014, 60.0]",
+   "faces_on_target_surface": "faces on the target's surface [4], plane angles about Z []",
+   "checks": {
+    "valid": {
+     "passes": true,
+     "measured": "AsBuilt, is_valid true, 1 solids"
+    },
+    "closed": {
+     "passes": true,
+     "measured": "Ok(0) open mesh edges"
+    },
+    "end": {
+     "passes": true,
+     "measured": "1 end caps at most 4.322062729257126e-14 mm from the target's surface"
+    },
+    "generated": {
+     "passes": true,
+     "measured": "4 lateral faces, 4 in one profile edge's Generated; 6 of 6 faces have one role"
+    }
+   },
+   "verdict": "passes",
+   "failures": [],
+   "outcome": "builds",
+   "native_sets_ms": [
+    4.465,
+    4.512,
+    4.463
+   ],
+   "native_ms": 4.465,
+   "polls": {
+    "count": [
+     438
+    ],
+    "first_ms": 0.000349,
+    "first_most_ms": 0.000475,
+    "longest_ms": 1.212,
+    "longest_most_ms": 1.338,
+    "last_ms": 0.036781,
+    "last_most_ms": 0.052114,
+    "unpolled_ms": 1.212,
+    "unpolled_most_ms": 1.338
+   },
+   "node_sets_ms": [
+    8.879,
+    9.053,
+    9.357
+   ],
+   "node_ms": 9.053
+  },
+  "seam-roll target-frame": {
+   "poll_count_in_test": 557,
+   "history": "Faces {\"FirstShape\": 1, \"cutting face Modified\": 2, \"profile Generated\": 4}; Edges {\"FirstShape\": 4, \"cutting face Generated + profile Generated\": 6, \"cutting face Modified\": 1, \"profile Generated\": 4}; Vertexs {\"FirstShape\": 4, \"cutting face Generated + profile Generated\": 6}",
+   "roles": "1=Lateral { edge: 1 } 2=StartCap 3=Lateral { edge: 2 } 4=EndCap 5=Lateral { edge: 4 } 6=Lateral { edge: 3 } 7=EndCap",
+   "parity": "faces=7 edges=15 vertices=10 volume=167137.55463793885 area=19577.31331476336 min=[0.0, 0.0, 0.0] max=[80.0, 50.0, 45.456439426821426]",
+   "faces_on_target_surface": "faces on the target's surface [4, 7], plane angles about Z []",
+   "checks": {
+    "valid": {
+     "passes": true,
+     "measured": "AsBuilt, is_valid true, 1 solids"
+    },
+    "closed": {
+     "passes": true,
+     "measured": "Ok(0) open mesh edges"
+    },
+    "end": {
+     "passes": true,
+     "measured": "2 end caps at most 0.0 mm from the target's surface"
+    },
+    "generated": {
+     "passes": true,
+     "measured": "4 lateral faces, 4 in one profile edge's Generated; 7 of 7 faces have one role"
+    }
+   },
+   "verdict": "passes",
+   "failures": [],
+   "outcome": "builds",
+   "native_sets_ms": [
+    7.553,
+    7.211,
+    7.174
+   ],
+   "native_ms": 7.211,
+   "polls": {
+    "count": [
+     557
+    ],
+    "first_ms": 0.000357,
+    "first_most_ms": 0.000527,
+    "longest_ms": 2.384,
+    "longest_most_ms": 2.403,
+    "last_ms": 0.040298,
+    "last_most_ms": 0.044849,
+    "unpolled_ms": 2.384,
+    "unpolled_most_ms": 2.403
+   },
+   "node_sets_ms": [
+    14.611,
+    14.948,
+    14.662
+   ],
+   "node_ms": 14.662
+  },
+  "seam-roll turned-frame": {
+   "poll_count_in_test": 557,
+   "history": "Faces {\"FirstShape\": 1, \"cutting face Modified\": 1, \"profile Generated\": 4}; Edges {\"FirstShape\": 4, \"cutting face Generated + profile Generated\": 4, \"profile Generated\": 4}; Vertexs {\"FirstShape\": 4, \"cutting face Generated + profile Generated\": 4}",
+   "roles": "1=Lateral { edge: 1 } 2=StartCap 3=Lateral { edge: 2 } 4=EndCap 5=Lateral { edge: 4 } 6=Lateral { edge: 3 }",
+   "parity": "faces=6 edges=12 vertices=8 volume=167137.55463793885 area=19577.313314763363 min=[0.0, 0.0, 0.0] max=[80.0, 50.00000000000005, 45.45643942682145]",
+   "faces_on_target_surface": "faces on the target's surface [4], plane angles about Z []",
+   "checks": {
+    "valid": {
+     "passes": true,
+     "measured": "AsBuilt, is_valid true, 1 solids"
+    },
+    "closed": {
+     "passes": true,
+     "measured": "Ok(0) open mesh edges"
+    },
+    "end": {
+     "passes": true,
+     "measured": "1 end caps at most 3.197442310920451e-14 mm from the target's surface"
+    },
+    "generated": {
+     "passes": true,
+     "measured": "4 lateral faces, 4 in one profile edge's Generated; 6 of 6 faces have one role"
+    }
+   },
+   "verdict": "passes",
+   "failures": [],
+   "outcome": "builds",
+   "native_sets_ms": [
+    6.244,
+    6.001,
+    6.089
+   ],
+   "native_ms": 6.089,
+   "polls": {
+    "count": [
+     557
+    ],
+    "first_ms": 0.000462,
+    "first_most_ms": 0.000718,
+    "longest_ms": 1.233,
+    "longest_most_ms": 1.383,
+    "last_ms": 0.035971,
+    "last_most_ms": 0.041287,
+    "unpolled_ms": 1.233,
+    "unpolled_most_ms": 1.383
+   },
+   "node_sets_ms": [
+    11.941,
+    12.014,
+    12.04
+   ],
+   "node_ms": 12.014
+  },
+  "spline-block split": {
+   "poll_count_in_test": 260,
+   "history": "Faces {\"FirstShape\": 1, \"cutting face Modified\": 1, \"profile Generated\": 2}; Edges {\"FirstShape\": 2, \"cutting face Generated + profile Generated\": 2, \"profile Generated\": 2}; Vertexs {\"FirstShape\": 2, \"cutting face Generated + profile Generated\": 2}",
+   "roles": "1=Lateral { edge: 1 } 2=StartCap 3=Lateral { edge: 2 } 4=EndCap",
+   "parity": "faces=4 edges=6 vertices=4 volume=999.999682199939 area=810.3494604777063 min=[-1.0000002664535259e-7, -1.0000005240252676e-7, -1e-7] max=[10.0000001, 5.0000001, 30.0000001]",
+   "faces_on_target_surface": "faces on the target's surface [4], plane angles about Z [\"-0.0\"]",
+   "checks": {
+    "valid": {
+     "passes": true,
+     "measured": "AsBuilt, is_valid true, 1 solids"
+    },
+    "closed": {
+     "passes": false,
+     "measured": "Err(\"tessellate failed: StdFail_NotDone: BRepMesh_IncrementalMesh gave face 1 no triangulation\") open mesh edges"
+    },
+    "end": {
+     "passes": true,
+     "measured": "1 end caps at most 0.0 mm from the target's surface"
+    },
+    "generated": {
+     "passes": true,
+     "measured": "2 lateral faces, 2 in one profile edge's Generated; 4 of 4 faces have one role"
+    },
+    "volume": {
+     "passes": true,
+     "measured": "volume 999.999682199939 against 1000.0000000000001, 3.178e-7 relative"
+    }
+   },
+   "verdict": "fails",
+   "failures": [
+    "closed: Err(\"tessellate failed: StdFail_NotDone: BRepMesh_IncrementalMesh gave face 1 no triangulation\") open mesh edges"
+   ],
+   "outcome": "builds",
+   "native_sets_ms": [
+    11.601,
+    11.412,
+    12.316
+   ],
+   "native_ms": 11.601,
+   "polls": {
+    "count": [
+     260
+    ],
+    "first_ms": 0.000371,
+    "first_most_ms": 0.001757,
+    "longest_ms": 4.738,
+    "longest_most_ms": 5.777,
+    "last_ms": 0.034949,
+    "last_most_ms": 0.095428,
+    "unpolled_ms": 4.738,
+    "unpolled_most_ms": 5.777
+   },
+   "node_sets_ms": [
+    23.342,
+    22.835,
+    24.162
+   ],
+   "node_ms": 23.342
+  },
+  "spline-roll split": {
+   "poll_count_in_test": 311,
+   "history": "Faces {\"FirstShape\": 1, \"cutting face Modified\": 1, \"profile Generated\": 2}; Edges {\"FirstShape\": 2, \"cutting face Generated + profile Generated\": 2, \"profile Generated\": 2}; Vertexs {\"FirstShape\": 2, \"cutting face Generated + profile Generated\": 2}",
+   "roles": "1=Lateral { edge: 1 } 2=StartCap 3=Lateral { edge: 2 } 4=EndCap",
+   "parity": "faces=4 edges=6 vertices=4 volume=1486.7151643630398 area=1178.042115305326 min=[-1e-7, -1e-7, -1e-7] max=[10.0000001, 5.0000001, 45.456439526821434]",
+   "faces_on_target_surface": "faces on the target's surface [4], plane angles about Z []",
+   "checks": {
+    "valid": {
+     "passes": true,
+     "measured": "AsBuilt, is_valid true, 1 solids"
+    },
+    "closed": {
+     "passes": false,
+     "measured": "Err(\"tessellate failed: StdFail_NotDone: BRepMesh_IncrementalMesh gave face 1 no triangulation\") open mesh edges"
+    },
+    "end": {
+     "passes": true,
+     "measured": "1 end caps at most 1.0679564051111712e-8 mm from the target's surface"
+    },
+    "generated": {
+     "passes": true,
+     "measured": "2 lateral faces, 2 in one profile edge's Generated; 4 of 4 faces have one role"
+    }
+   },
+   "verdict": "fails",
+   "failures": [
+    "closed: Err(\"tessellate failed: StdFail_NotDone: BRepMesh_IncrementalMesh gave face 1 no triangulation\") open mesh edges"
+   ],
+   "outcome": "builds",
+   "native_sets_ms": [
+    25.152,
+    24.631,
+    24.923
+   ],
+   "native_ms": 24.923,
+   "polls": {
+    "count": [
+     311
+    ],
+    "first_ms": 0.000486,
+    "first_most_ms": 0.000785,
+    "longest_ms": 16.057,
+    "longest_most_ms": 17.643,
+    "last_ms": 0.028828,
+    "last_most_ms": 0.033686,
+    "unpolled_ms": 16.057,
+    "unpolled_most_ms": 17.643
+   },
+   "node_sets_ms": [
+    53.714,
+    53.644,
+    53.938
+   ],
+   "node_ms": 53.714
+  },
+  "spline-taper-in draft": {
+   "outcome": "Failed extrude_to failed: StdFail_NotDone: BRepOffsetAPI_DraftAngle could not add the face of profile edge 1: Draft_FaceRecomputation",
+   "verdict": "fails",
+   "failures": [
+    "fails: extrude_to failed: StdFail_NotDone: BRepOffsetAPI_DraftAngle could not add the face of profile edge 1: Draft_FaceRecomputation"
+   ],
+   "native_sets_ms": [
+    0.774,
+    0.752,
+    0.789
+   ],
+   "native_ms": 0.774,
+   "node_sets_ms": [
+    1.538,
+    1.553,
+    1.533
+   ],
+   "node_ms": 1.538,
+   "polls": {
+    "count": [
+     4
+    ],
+    "first_ms": 0.000256,
+    "first_most_ms": 0.000448,
+    "longest_ms": 0.685554,
+    "longest_most_ms": 0.90331,
+    "last_ms": 0.014987,
+    "last_most_ms": 0.02235,
+    "unpolled_ms": 0.685554,
+    "unpolled_most_ms": 0.90331
+   },
+   "poll_count_in_test": 4
+  },
+  "spline-taper-out draft": {
+   "outcome": "Failed extrude_to failed: StdFail_NotDone: BRepOffsetAPI_DraftAngle could not add the face of profile edge 1: Draft_FaceRecomputation",
+   "verdict": "fails",
+   "failures": [
+    "fails: extrude_to failed: StdFail_NotDone: BRepOffsetAPI_DraftAngle could not add the face of profile edge 1: Draft_FaceRecomputation"
+   ],
+   "native_sets_ms": [
+    0.061,
+    0.052,
+    0.051
+   ],
+   "native_ms": 0.052,
+   "node_sets_ms": [
+    0.113,
+    0.112,
+    0.123
+   ],
+   "node_ms": 0.113,
+   "polls": {
+    "count": [
+     3
+    ],
+    "first_ms": 9e-05,
+    "first_most_ms": 0.000658,
+    "longest_ms": 0.027152,
+    "longest_most_ms": 0.061391,
+    "last_ms": 0.009292,
+    "last_most_ms": 0.044557,
+    "unpolled_ms": 0.027152,
+    "unpolled_most_ms": 0.061391
+   },
+   "poll_count_in_test": 3
+  },
+  "start-tilted split": {
+   "poll_count_in_test": 589,
+   "history": "Faces {\"cutting face Modified\": 1, \"profile Generated\": 4, \"start cutting face Modified\": 1}; Edges {\"cutting face Generated + profile Generated\": 4, \"profile Generated\": 4, \"profile Generated + start cutting face Generated\": 4}; Vertexs {\"cutting face Generated + profile Generated\": 4, \"profile Generated + start cutting face Generated\": 4}",
+   "roles": "1=Lateral { edge: 1 } 2=StartCap 3=Lateral { edge: 2 } 4=EndCap 5=Lateral { edge: 4 } 6=Lateral { edge: 3 }",
+   "parity": "faces=6 edges=12 vertices=8 volume=142984.3664045833 area=17355.690263840894 min=[0.0, 0.0, -10.15426611885745] max=[80.0, 50.0, 30.0]",
+   "faces_on_target_surface": "faces on the target's surface [4], plane angles about Z [\"-0.0\"]",
+   "checks": {
+    "valid": {
+     "passes": true,
+     "measured": "AsBuilt, is_valid true, 1 solids"
+    },
+    "closed": {
+     "passes": true,
+     "measured": "Ok(0) open mesh edges"
+    },
+    "end": {
+     "passes": true,
+     "measured": "1 end caps at most 0.0 mm from the target's surface"
+    },
+    "generated": {
+     "passes": true,
+     "measured": "4 lateral faces, 4 in one profile edge's Generated; 6 of 6 faces have one role"
+    },
+    "start": {
+     "passes": true,
+     "measured": "1 start caps at most 3.552713678800501e-15 mm from the start face's surface"
+    }
+   },
+   "verdict": "passes",
+   "failures": [],
+   "outcome": "builds",
+   "native_sets_ms": [
+    7.538,
+    7.198,
+    7.219
+   ],
+   "native_ms": 7.219,
+   "polls": {
+    "count": [
+     589
+    ],
+    "first_ms": 0.000283,
+    "first_most_ms": 0.000492,
+    "longest_ms": 1.539,
+    "longest_most_ms": 1.613,
+    "last_ms": 0.04447,
+    "last_most_ms": 0.053914,
+    "unpolled_ms": 1.539,
+    "unpolled_most_ms": 1.613
+   },
+   "node_sets_ms": [
+    14.691,
+    15.251,
+    15.138
+   ],
+   "node_ms": 15.138
+  },
+  "taper-30-over-40 checked": {
+   "poll_count_in_test": 9,
+   "history": "Faces {\"FirstShape\": 1, \"LastShape\": 1, \"profile Generated\": 4}; Edges {\"FirstShape\": 4, \"LastShape\": 4, \"profile Generated\": 4}; Vertexs {\"FirstShape\": 4, \"LastShape\": 4}",
+   "roles": "1=Lateral { edge: 1 } 2=Lateral { edge: 2 } 3=Lateral { edge: 3 } 4=Lateral { edge: 4 } 5=StartCap 6=EndCap",
+   "parity": "faces=6 edges=12 vertices=8 volume=68355.58845300229 area=11871.109466238775 min=[0.0, 0.0, 0.0] max=[80.0, 50.0, 40.0]",
+   "checks": {
+    "valid": {
+     "passes": true,
+     "measured": "AsBuilt, is_valid true, 1 solids"
+    },
+    "closed": {
+     "passes": true,
+     "measured": "Ok(0) open mesh edges"
+    },
+    "generated": {
+     "passes": true,
+     "measured": "4 lateral faces, 4 in one profile edge's Generated; 6 of 6 faces have one role"
+    },
+    "taper": {
+     "passes": true,
+     "measured": "taper error 1.1102230246251565e-16 rad"
+    },
+    "volume": {
+     "passes": true,
+     "measured": "volume 68355.58845300229 against 68355.588453, 3.342e-14 relative"
+    }
+   },
+   "verdict": "passes",
+   "failures": [],
+   "outcome": "builds",
+   "native_sets_ms": [
+    1.372,
+    1.287,
+    1.269
+   ],
+   "native_ms": 1.287,
+   "polls": {
+    "count": [
+     9
+    ],
+    "first_ms": 0.000315,
+    "first_most_ms": 0.000559,
+    "longest_ms": 0.615732,
+    "longest_most_ms": 0.671369,
+    "last_ms": 0.026275,
+    "last_most_ms": 0.029617,
+    "unpolled_ms": 0.615732,
+    "unpolled_most_ms": 0.671369
+   },
+   "node_sets_ms": [
+    2.275,
+    2.327,
+    2.36
+   ],
+   "node_ms": 2.327
+  },
+  "taper-30-over-40 unchecked": {
+   "poll_count_in_test": 8,
+   "history": "Faces {\"FirstShape\": 1, \"LastShape\": 1, \"profile Generated\": 4}; Edges {\"FirstShape\": 4, \"LastShape\": 4, \"profile Generated\": 4}; Vertexs {\"FirstShape\": 4, \"LastShape\": 4}",
+   "roles": "1=Lateral { edge: 1 } 2=Lateral { edge: 2 } 3=Lateral { edge: 3 } 4=Lateral { edge: 4 } 5=StartCap 6=EndCap",
+   "parity": "faces=6 edges=12 vertices=8 volume=68355.58845300229 area=11871.109466238775 min=[0.0, 0.0, 0.0] max=[80.0, 50.0, 40.0]",
+   "checks": {
+    "valid": {
+     "passes": true,
+     "measured": "AsBuilt, is_valid true, 1 solids"
+    },
+    "closed": {
+     "passes": true,
+     "measured": "Ok(0) open mesh edges"
+    },
+    "generated": {
+     "passes": true,
+     "measured": "4 lateral faces, 4 in one profile edge's Generated; 6 of 6 faces have one role"
+    },
+    "taper": {
+     "passes": true,
+     "measured": "taper error 1.1102230246251565e-16 rad"
+    },
+    "volume": {
+     "passes": true,
+     "measured": "volume 68355.58845300229 against 68355.588453, 3.342e-14 relative"
+    }
+   },
+   "verdict": "passes",
+   "failures": [],
+   "outcome": "builds",
+   "native_sets_ms": [
+    1.119,
+    1.101,
+    1.089
+   ],
+   "native_ms": 1.101,
+   "polls": {
+    "count": [
+     8
+    ],
+    "first_ms": 0.000123,
+    "first_most_ms": 0.000239,
+    "longest_ms": 0.598361,
+    "longest_most_ms": 0.64226,
+    "last_ms": 0.024232,
+    "last_most_ms": 0.027188,
+    "unpolled_ms": 0.598361,
+    "unpolled_most_ms": 0.64226
+   },
+   "node_sets_ms": [
+    2.05,
+    2.03,
+    2.12
+   ],
+   "node_ms": 2.05
+  },
+  "taper-30-over-50 checked": {
+   "outcome": "Failed extrude_to failed: Partsmith_TaperCloses: The taper closes part of the profile before the end of the extrusion.",
+   "verdict": "passes",
+   "failures": [],
+   "native_sets_ms": [
+    0.094,
+    0.089,
+    0.093
+   ],
+   "native_ms": 0.093,
+   "node_sets_ms": [
+    0.201,
+    0.2,
+    0.22
+   ],
+   "node_ms": 0.201,
+   "polls": {
+    "count": [
+     2
+    ],
+    "first_ms": 7.6e-05,
+    "first_most_ms": 0.003576,
+    "longest_ms": 0.011751,
+    "longest_most_ms": 0.036939,
+    "last_ms": 0.072776,
+    "last_most_ms": 0.16437,
+    "unpolled_ms": 0.072776,
+    "unpolled_most_ms": 0.16437
+   },
+   "poll_count_in_test": 2
+  },
+  "taper-30-over-50 unchecked": {
+   "outcome": "Failed extrude_to failed: StdFail_NotDone: BRepOffsetAPI_DraftAngle failed: Draft_EdgeRecomputation",
+   "verdict": "passes",
+   "failures": [],
+   "native_sets_ms": [
+    0.168,
+    0.176,
+    0.159
+   ],
+   "native_ms": 0.168,
+   "node_sets_ms": [
+    0.389,
+    0.394,
+    0.415
+   ],
+   "node_ms": 0.394,
+   "polls": {
+    "count": [
+     4
+    ],
+    "first_ms": 8.7e-05,
+    "first_most_ms": 0.000139,
+    "longest_ms": 0.040721,
+    "longest_most_ms": 0.060737,
+    "last_ms": 0.092341,
+    "last_most_ms": 0.155086,
+    "unpolled_ms": 0.092341,
+    "unpolled_most_ms": 0.155086
+   },
+   "poll_count_in_test": 4
+  },
+  "taper-60-over-30 checked": {
+   "outcome": "Failed extrude_to failed: Partsmith_TaperCloses: The taper closes part of the profile before the end of the extrusion.",
+   "verdict": "passes",
+   "failures": [],
+   "native_sets_ms": [
+    0.096,
+    0.094,
+    0.096
+   ],
+   "native_ms": 0.096,
+   "node_sets_ms": [
+    0.248,
+    0.3,
+    0.297
+   ],
+   "node_ms": 0.297,
+   "polls": {
+    "count": [
+     2
+    ],
+    "first_ms": 9.4e-05,
+    "first_most_ms": 0.000755,
+    "longest_ms": 0.012899,
+    "longest_most_ms": 0.028985,
+    "last_ms": 0.077346,
+    "last_most_ms": 0.250418,
+    "unpolled_ms": 0.077346,
+    "unpolled_most_ms": 0.250418
+   },
+   "poll_count_in_test": 2
+  },
+  "taper-60-over-30 unchecked": {
+   "outcome": "Failed extrude_to failed: StdFail_NotDone: BRepOffsetAPI_DraftAngle failed: Draft_EdgeRecomputation",
+   "verdict": "passes",
+   "failures": [],
+   "native_sets_ms": [
+    0.191,
+    0.161,
+    0.171
+   ],
+   "native_ms": 0.171,
+   "node_sets_ms": [
+    0.399,
+    0.439,
+    0.403
+   ],
+   "node_ms": 0.403,
+   "polls": {
+    "count": [
+     4
+    ],
+    "first_ms": 9.5e-05,
+    "first_most_ms": 0.000283,
+    "longest_ms": 0.046073,
+    "longest_most_ms": 0.095886,
+    "last_ms": 0.094449,
+    "last_most_ms": 0.165942,
+    "unpolled_ms": 0.094449,
+    "unpolled_most_ms": 0.165942
+   },
+   "poll_count_in_test": 4
+  },
+  "test18-deep checked": {
+   "outcome": "Failed extrude_to failed: Partsmith_TaperCloses: The taper closes part of the profile before the end of the extrusion.",
+   "verdict": "passes",
+   "failures": [],
+   "native_sets_ms": [
+    0.557,
+    0.427,
+    0.412
+   ],
+   "native_ms": 0.427,
+   "node_sets_ms": [
+    0.842,
+    0.847,
+    0.833
+   ],
+   "node_ms": 0.842,
+   "polls": {
+    "count": [
+     3
+    ],
+    "first_ms": 0.000378,
+    "first_most_ms": 0.077606,
+    "longest_ms": 0.059197,
+    "longest_most_ms": 0.104366,
+    "last_ms": 0.33116,
+    "last_most_ms": 0.947594,
+    "unpolled_ms": 0.33116,
+    "unpolled_most_ms": 0.947594
+   },
+   "poll_count_in_test": 3
+  },
+  "test18-deep unchecked": {
+   "outcome": "Failed extrude_to failed: Partsmith_TargetPartlyReached: Only part of the profile meets the face or shape the extrusion ends on.",
+   "verdict": "fails",
+   "failures": [
+    "wrong status: extrude_to failed: Partsmith_TargetPartlyReached: Only part of the profile meets the face or shape the extrusion ends on."
+   ],
+   "native_sets_ms": [
+    7.272,
+    6.655,
+    6.681
+   ],
+   "native_ms": 6.681,
+   "node_sets_ms": [
+    12.646,
+    13.107,
+    13.293
+   ],
+   "node_ms": 13.107,
+   "polls": {
+    "count": [
+     623
+    ],
+    "first_ms": 0.000362,
+    "first_most_ms": 0.000752,
+    "longest_ms": 0.937569,
+    "longest_most_ms": 1.067,
+    "last_ms": 2.01,
+    "last_most_ms": 2.577,
+    "unpolled_ms": 2.01,
+    "unpolled_most_ms": 2.577
+   },
+   "poll_count_in_test": 623
+  },
+  "two-rects-block split": {
+   "poll_count_in_test": 816,
+   "history": "Faces {\"FirstShape\": 2, \"cutting face Modified\": 2, \"profile Generated\": 8}; Edges {\"FirstShape\": 8, \"cutting face Generated + profile Generated\": 8, \"profile Generated\": 8}; Vertexs {\"FirstShape\": 8, \"cutting face Generated + profile Generated\": 8}",
+   "roles": "1=Lateral { edge: 1 } 2=StartCap 3=Lateral { edge: 2 } 4=EndCap 5=Lateral { edge: 4 } 6=Lateral { edge: 3 } 7=Lateral { edge: 5 } 8=StartCap 9=Lateral { edge: 6 } 10=EndCap 11=Lateral { edge: 8 } 12=Lateral { edge: 7 }",
+   "parity": "faces=12 edges=24 vertices=16 volume=24000.0 area=6400.0 min=[10.0, 10.0, 0.0] max=[70.0, 40.0, 30.0]",
+   "faces_on_target_surface": "faces on the target's surface [4, 10], plane angles about Z [\"-0.0\", \"-0.0\"]",
+   "checks": {
+    "valid": {
+     "passes": true,
+     "measured": "AsBuilt, is_valid true, 2 solids"
+    },
+    "closed": {
+     "passes": true,
+     "measured": "Ok(0) open mesh edges"
+    },
+    "end": {
+     "passes": true,
+     "measured": "2 end caps at most 0.0 mm from the target's surface"
+    },
+    "generated": {
+     "passes": true,
+     "measured": "8 lateral faces, 8 in one profile edge's Generated; 12 of 12 faces have one role"
+    }
+   },
+   "verdict": "passes",
+   "failures": [],
+   "outcome": "builds",
+   "native_sets_ms": [
+    8.766,
+    8.177,
+    8.032
+   ],
+   "native_ms": 8.177,
+   "polls": {
+    "count": [
+     816
+    ],
+    "first_ms": 0.000458,
+    "first_most_ms": 0.000857,
+    "longest_ms": 2.315,
+    "longest_most_ms": 3.042,
+    "last_ms": 0.064371,
+    "last_most_ms": 0.088296,
+    "unpolled_ms": 2.315,
+    "unpolled_most_ms": 3.042
+   },
+   "node_sets_ms": [
+    16.751,
+    16.889,
+    16.921
+   ],
+   "node_ms": 16.889
+  },
+  "two-rects-taper draft": {
+   "poll_count_in_test": 8,
+   "history": "Faces {\"FirstShape\": 2, \"LastShape\": 2, \"profile Generated\": 8}; Edges {\"FirstShape\": 8, \"LastShape\": 8, \"profile Generated\": 8}; Vertexs {\"FirstShape\": 8, \"LastShape\": 8}",
+   "roles": "1=Lateral { edge: 1 } 2=Lateral { edge: 2 } 3=Lateral { edge: 3 } 4=Lateral { edge: 4 } 5=StartCap 6=EndCap 7=Lateral { edge: 5 } 8=Lateral { edge: 6 } 9=Lateral { edge: 7 } 10=Lateral { edge: 8 } 11=StartCap 12=EndCap",
+   "parity": "faces=12 edges=24 vertices=16 volume=8720.3206848622 area=3422.475299513258 min=[9.125113364740757, 9.125113364740757, -5.551115123125783e-16] max=[70.87488663525926, 40.874886635259244, 10.0]",
+   "checks": {
+    "valid": {
+     "passes": true,
+     "measured": "AsBuilt, is_valid true, 2 solids"
+    },
+    "closed": {
+     "passes": true,
+     "measured": "Ok(0) open mesh edges"
+    },
+    "generated": {
+     "passes": true,
+     "measured": "8 lateral faces, 8 in one profile edge's Generated; 12 of 12 faces have one role"
+    },
+    "taper": {
+     "passes": true,
+     "measured": "taper error 1.249000902703301e-16 rad"
+    }
+   },
+   "verdict": "passes",
+   "failures": [],
+   "outcome": "builds",
+   "native_sets_ms": [
+    2.288,
+    2.3,
+    2.262
+   ],
+   "native_ms": 2.288,
+   "polls": {
+    "count": [
+     8
+    ],
+    "first_ms": 0.000298,
+    "first_most_ms": 0.000523,
+    "longest_ms": 1.261,
+    "longest_most_ms": 1.541,
+    "last_ms": 0.048026,
+    "last_most_ms": 0.064487,
+    "unpolled_ms": 1.261,
+    "unpolled_most_ms": 1.541
+   },
+   "node_sets_ms": [
+    4.022,
+    4.213,
+    4.152
+   ],
+   "node_ms": 4.152
+  },
+  "ring-plane-60 cutting-face-only": {
+   "construction": "(a) as section 8.10 words it: RevolveTo::split_at_profile false, the cutting face the splitter's only tool, the pieces that hold a sample of the turned profile kept, then item 5's checks",
+   "expected": "Builds",
+   "outcome": "Failed revolve_to failed: Partsmith_TargetPartlyReached: Only part of the profile meets the face or shape the extrusion ends on.",
+   "verdict": "fails",
+   "failures": [
+    "fails: revolve_to failed: Partsmith_TargetPartlyReached: Only part of the profile meets the face or shape the extrusion ends on."
+   ],
+   "cause": "scratch probe: 2 pieces; the one that holds the profile is half the ring (4712.389 mm3) from 240 degrees through the profile to 60; its cutting face images lie at 60 degrees (0 of 108 samples outside the target) and 240 degrees (108 of 108 outside), so item 5.4 fires",
+   "parity": "2 lines, byte-identical natively and under Node",
+   "native_sets_ms": [
+    10.368,
+    10.344,
+    10.46
+   ],
+   "native_ms": 10.368,
+   "node_sets_ms": [
+    24.977,
+    25.073,
+    24.938
+   ],
+   "node_ms": 24.977,
+   "polls": {
+    "count": [
+     460
+    ],
+    "first_ms": 0.000454,
+    "first_most_ms": 0.000522,
+    "longest_ms": 0.209931,
+    "longest_most_ms": 0.275174,
+    "last_ms": 7.542,
+    "last_most_ms": 7.972,
+    "unpolled_ms": 7.542,
+    "unpolled_most_ms": 7.972
+   },
+   "poll_count_in_test": 460
+  }
+ },
+ "seams": {
+  "target_frame_end_caps": {
+   "seam-roll": 2,
+   "seam-bore": 2
+  },
+  "turned_frame_end_caps": {
+   "seam-roll": 1,
+   "seam-bore": 1
+  },
+  "volumes_relative_gap": {
+   "seam-roll": 0.0,
+   "seam-bore": 4.569e-16
+  },
+  "both_pass_section_8_5_checks": true,
+  "decision": "the cutting cylinder takes the turned frame"
+ },
+ "size": {
+  "base_core_bytes": 15720503,
+  "builds": {
+   "extrude_to only": {
+    "bytes": 16044271,
+    "delta_bytes": 323768,
+    "sha256": "6d9a9a6469393d4e9fa0e93c205a0124b443a2ef5ab891e1eee9afcbcbc996bf",
+    "gzip_9_bytes": 6307790,
+    "brotli_bytes": 4620070
+   },
+   "revolve_split only": {
+    "bytes": 15769923,
+    "delta_bytes": 49420,
+    "sha256": "754aa9527bbac129106a66d6f1ecd19557568d936b3f8c0711f4e8d2e6a44fba",
+    "gzip_9_bytes": 6198967,
+    "brotli_bytes": 4537038
+   },
+   "revolve_feature only": {
+    "bytes": 15865182,
+    "delta_bytes": 144679,
+    "sha256": "dbbe4ebcf815f60fe2ceccf77ceee4c84e2bf553f8de6c639e2fdafc1a8f6398",
+    "gzip_9_bytes": 6238988,
+    "brotli_bytes": 4565342
+   },
+   "whole branch (every call)": {
+    "bytes": 16172845,
+    "delta_bytes": 452342,
+    "sha256": "392a974595f16c4a33885efb123772c83aec7ae35ba9b066229dbf8f8b9521eb",
+    "gzip_9_bytes": 6356655,
+    "brotli_bytes": 4654129
+   }
+  },
+  "limit_bytes": 1048576,
+  "passes": true,
+  "next_size_adr_threshold_bytes": 24117248,
+  "size_adr_called_for": false,
+  "script": "docs/design/spikes/extents-follow-up-sizes.py",
+  "round_1_bytes_at_bf7638d": {
+   "extrude_to only": 16043006,
+   "revolve_split only": 15767985,
+   "revolve_feature only": 15864228,
+   "whole branch (every call)": 16169797
+  },
+  "compression": "gzip -9 and brotli at the highest quality (Node's zlib), as scripts/build-wasm.sh prints them",
+  "check_round_1_bytes_at_ac09186": {
+   "extrude_to only": 16043014,
+   "revolve_split only": 15769044,
+   "revolve_feature only": 15864298,
+   "whole branch (every call)": 16170478
+  }
+ },
+ "parity": {
+  "tests": 29,
+  "runs": 44,
+  "lines": 255,
+  "identical": 242,
+  "worst_gap": 1.2257e-13,
+  "worst_in": "ellipse-block split minimum bounding box",
+  "parity_lines": 23,
+  "poll_counts_equal": true,
+  "note": "counted as check rounds 1 and 2 counted (every line a run prints after its name, the two seam frames lines too, untimed poll lines compared apart); the same 255 lines and worst gap as at ac09186; the untimed poll lines grew from 23 to 44 with the failing runs' counts (check round 2, M1), all equal on both targets",
+  "untimed_poll_lines": 44,
+  "untimed_poll_lines_equal": 44
+ },
+ "classes": {
+  "cones": {
+   "passes": false,
+   "failures": [
+    "cone-full split: Partsmith_TargetPartlyReached in 10.411 ms under section 3.4.3 item 5's text: the cutting cone's v range from the corners' v parameters as ElSLib gives them (their projections, 38.755 to 125.231) misses the cone's lower surface under RECT for x below 23.56 (v from 11.547), so the far cap stays in the kept piece"
+   ],
+   "attempt": "ConeRange::Heights (v at each corner's height along the axis), another reading recorded as an attempt, passes all three cone inputs; cone-full builds in 11.443 ms (budget 30), longest gap 2.109 ms (2.799)",
+   "decision": "stays refused by an ADR that picks the reading: the text as written fails, the heights reading passes every cone input",
+   "reading": "one statement for the cone ADR (check round 2, M3): section 3.4.3 item 5's text, the range of the corners' v parameters read with ElSLib's parameter of a point off the cone (its projection), fails cone-full; the heights reading builds all three cone inputs; on a cylinder the two readings agree. The ADR picks one"
+  },
+  "start_faces": {
+   "passes": true,
+   "failures": [],
+   "decision": "widened"
+  },
+  "steep_taper": {
+   "passes": true,
+   "failures": [],
+   "note": "passes with the closing check (Partsmith_TaperCloses on taper-60-over-30, taper-30-over-50 and test18-deep; taper-30-over-40 builds at 68355.58845300229, 3.3e-14). Section 8.10's own check asks for the detection and accepts only Failed, InvalidResult or the detection's refusal; without it test18-deep gives Partsmith_TargetPartlyReached, a kind of its own. Section 3.4.3's closing paragraph does not call for it (no closing taper came back valid)",
+   "decision": "widened with the closing check, whose status and message come from the spike"
+  },
+  "several_regions": {
+   "passes": true,
+   "failures": [],
+   "decision": "widened; the result is a compound of one solid per region"
+  },
+  "ellipses_and_splines": {
+   "passes": false,
+   "failures": [
+    "closed mesh: the shim's mesher gives the Extrusion face no triangulation on all four up-to results (plain extrude too; OCCT's Delabella factory too, its Watson algorithm meshes it)",
+    "the four tapers: BRepOffsetAPI_DraftAngle::Add Draft_FaceRecomputation (planes, cylinders and cones only; Flag false the same)",
+    "the mesh volume check of the tapers could not run"
+   ],
+   "decision": "stays refused by an ADR that records it"
+  },
+  "tapers_up_to_cylinder_or_shape": {
+   "passes": true,
+   "failures": [],
+   "decision": "widened"
+  }
+ },
+ "profile_on_boundary": {
+  "box-top-up": "Partsmith_TargetPartlyReached, where section 8.10 asks TargetNotReached",
+  "box-top-down": "a valid solid of 80000 mm3 through the box, where section 8.10 asks no solid",
+  "for_section_3_4_3_item_3": "refuse the extrusion into the shape (TargetStartsInside or a status of its own); item 5 gives TargetPartlyReached for the extrusion away from it"
+ },
+ "revolve": {
+  "a_split": {
+   "passes": true,
+   "failures": [],
+   "ring_plane_60_ms": 6.901,
+   "ring_coaxial_cylinder": "TargetPartlyReached, the right outcome for a target no revolution can end on (read literally)",
+   "extra_ring_post": "passes (the other reading of the coaxial input)",
+   "option": "BRepPrimAPI_MakeRevol Copy on; the turned profile as the splitter's second tool",
+   "as_worded_cutting_face_only": "ring-plane-60: TargetPartlyReached in 10.368 ms (half the ring kept, its cutting face image at 240 degrees off the target)",
+   "amendments": [
+    "the turned profile is the splitter's second tool: split at the cutting face alone, as section 8.10 words it, ring-plane-60 gives TargetPartlyReached in 10.368 ms",
+    "BRepPrimAPI_MakeRevol runs with Copy on: with it off, the two planar faces of every revolution had no name"
+   ]
+  },
+  "b_feature": {
+   "passes": false,
+   "failures": [
+    "names only the start cap: no end cap, 0 of 5 other faces in a profile edge's Generated, so the angle check has no end cap plane to measure (ring-plane-60; ring-plane-1mm and ring-post have no angle check)",
+    "ring-coaxial-cylinder and ring-plane-never: StdFail_NotDone BRepFeat_IncDirection, not a target status"
+   ],
+   "ring_plane_60_ms": 5.246
+  },
+  "decision": "(a) passes every revolve input under either reading of the coaxial input, so features/revolve.md takes (a), with two amendments to section 8.10's wording that the decision depends on: the turned profile as the splitter's second tool (evidence: ring-plane-60 cutting-face-only fails with TargetPartlyReached) and MakeRevol with Copy on (evidence: with it off two planar faces lose their names)"
+ },
+ "tried": [
+  "the cutting cone under section 3.4.3 item 5's text (corners' v by ElSLib, their projection): cone-full fails; the heights reading, another reading recorded as an attempt, passes every cone input",
+  "the closing check asking exactly one image per edge refused the ellipse and B-spline inward tapers wrongly; at least one image is kept",
+  "revolve (a) with MakeRevol Copy off: two planar faces unnamed; Copy on names all",
+  "revolve (a) split at the cutting face alone, as section 8.10 words it (ring-plane-60 cutting-face-only, measured since check round 1): TargetPartlyReached in 10.368 ms; the profile is the second tool",
+  "DraftAngle Add with Flag false on the ellipse and B-spline: Draft_FaceRecomputation",
+  "meshing the ellipse and B-spline extrusions at five tolerances: no triangulation; OCCT's Watson meshes them",
+  "BRepFeat_MakeRevol modes 0 and 1 give the target cut or fused, not the revolution",
+  "check round 1's scratch probe (a print in revolve_split, run once natively, removed): the causes of ring-plane-60 cutting-face-only and ring-coaxial-cylinder"
+ ],
+ "history": {
+  "split_up_to_face": "laterals profile Generated, start FirstShape, end cutting face Modified, end edges and vertices cutting face Generated + profile Generated; nothing unnamed",
+  "shape_end": "end face target Modified, its edges and vertices profile Generated + target Generated",
+  "taper": "DraftAngle Modified (faces) and ModifiedShape (edges, vertices); offset caps FirstShape and LastShape",
+  "start_face": "start cap start cutting face Modified, its edges and vertices profile Generated + start cutting face Generated",
+  "seams_target_frame": "two end caps cutting face Modified and the seam edge between them cutting face Modified",
+  "revolve_a": "start cap profile Modified, laterals profile Generated, end cap cutting face Modified; nothing unnamed",
+  "revolve_b": "only the start cap, its 4 edges and 4 vertices named (profile Modified); 5 of 6 faces, 8 of 12 edges and 4 of 8 vertices unnamed",
+  "roles": "every face of every built result has exactly one role except box-top-down's start cap (StartCap and Target) and (b)'s results",
+  "revolve_a_as_worded": "cutting-face-only returns no result to name: it fails"
+ },
+ "decision": {
+  "cones": "stays refused by an ADR given one statement: section 3.4.3 item 5's text (corners' v by ElSLib, their projection) fails cone-full with TargetPartlyReached in 10.411 ms; the heights reading builds all three cone inputs (cone-full 11.443 ms against 30). The ADR picks one",
+  "start_faces": "widened",
+  "steep_taper": "widened with the closing check (Partsmith_TaperCloses), which section 8.10's own check calls for",
+  "several_regions": "widened",
+  "ellipses_and_splines": "stays refused by an ADR (no mesh of Extrusion faces; DraftAngle cannot taper them)",
+  "tapers_up_to_cylinder_or_shape": "widened",
+  "cutting_cylinder_frame": "the turned frame",
+  "revolve_up_to_face": "(a): it passes every revolve input (the literal coaxial cylinder gives a target status, its right outcome; ring-post builds), and RING up to the 60 degree plane builds in 6.901 ms; features/revolve.md takes (a), with both amendments named: the profile as the splitter's second tool (split at the cutting face alone, ring-plane-60 gives TargetPartlyReached in 10.368 ms) and MakeRevol Copy on (with it off two planar faces lose their names)"
+ },
+ "longest_poll_gap_ms": {
+  "any_run": 29.014,
+  "any_row_that_builds": 29.014,
+  "row": "ellipse-roll split (most in any run; median of sets 27.991)",
+  "classes_that_pass": 3.042,
+  "classes_that_pass_row": "two-rects-block split (most in any run)",
+  "revolve_a_ring_plane_60": 2.594,
+  "failing_calls": 7.972,
+  "failing_calls_row": "ring-plane-60 cutting-face-only (most in any run, measured since check round 2, M1)"
+ },
+ "for_records": [
+  "Cones, one statement for the cone ADR (check round 2, M3): section 3.4.3 item 5's text, the range of the corners' v parameters read with ElSLib's parameter of a point off the cone (its projection), fails cone-full with Partsmith_TargetPartlyReached in 10.411 ms (the cutting cone misses the cone under RECT for x < 23.56); the heights reading (v at each corner's height along the axis) builds all three cone inputs, cone-full in 11.443 ms against 30. On a cylinder the two readings agree. An ADR keeps cones refused and picks the reading",
+  "Ellipses and B-splines fail: the shim's mesher (like OCCT's Delabella factory) gives Extrusion faces no triangulation, so kernel.md test 208's closed meshes fail at 2a8c069 with plain extrude too (OCCT's Watson meshes them); DraftAngle cannot taper them (Draft_FaceRecomputation)",
+  "The closing check (Partsmith_TaperCloses), which section 8.10's own check calls for, must join section 3.4.3 and 4.2 before features/extrude.md test 107; without it test18-deep gives TargetPartlyReached",
+  "RECT on the box's top face: along -Z the construction builds a solid through the box (section 3.4.3 item 3 must refuse it); along Z it gives TargetPartlyReached where section 8.10 asks TargetNotReached",
+  "The cutting cylinder takes the turned frame (one end cap on both seam inputs, volumes equal)",
+  "Revolve up to a face takes (a): it passes every revolve input (the literal coaxial cylinder gives TargetPartlyReached, the right outcome for a target no revolution can end on; ring-post, the other reading, builds); RING up to the 60 degree plane builds in 6.901 ms against 30; (b) names no end cap or laterals",
+  "When features/revolve.md and section 3.4.4 take (a), they name both amendments to section 8.10's wording, with their evidence (check round 2, M4): the turned profile is the splitter's second tool (split at the cutting face alone, ring-plane-60 gives TargetPartlyReached in 10.368 ms, its kept half ring capped at 240 degrees off the target) and BRepPrimAPI_MakeRevol runs with Copy on (with it off the two planar faces of every revolution had no name)",
+  "Polls of failing calls are measured since check round 2 (M1): the 21 failing runs poll 2 to 862 times (equal natively and under Node), their longest gap between polls is at most 1.852 ms and their longest time without a poll 7.972 ms in any run (ring-plane-60 cutting-face-only, after its last poll); every run, built or failed, stays under 30 ms without a poll (ellipse-roll 29.014 ms the most)",
+  "(b)'s angle could not be measured because (b) names no end cap; the test says so since check round 2 (M2). Do not copy the 0.0 rad that ac09186's test printed for it",
+  "Spike-only scaffolding: ellipse_profile and spline_region_profile stand in for section 3.4.2 item 7, which is not built at 2a8c069"
+ ],
+ "check_round_1_commit": "ac09186",
+ "commits": {
+  "d658cb3": "the split prism and DraftAngle code of spike/kernel-prism-extents at 003f9ac",
+  "bf7638d": "the spike",
+  "ac09186": "check round 1's fixes: the coaxial cylinder's outcome a target status, and (a) split at the cutting face alone recorded on ring-plane-60",
+  "917bb74": "check round 2's fixes: a call that fails keeps its polls (ExtentFailure, the shim's FailedPolls writing the recorder's data to an out parameter as the exception leaves), and the revolve angle check without an end cap says it has nothing to measure"
+ },
+ "date_note": "the spike, its check rounds 1 and 2 and every measurement at 917bb74 on 2026-12-12",
+ "checks": {
+  "fmt": "clean",
+  "clippy_partsmith_occt_sys": "clean",
+  "clippy_partsmith_wasm": "clean",
+  "native_debug_tests": "204 unit and 580 integration pass, doc test run passes (no doc tests)",
+  "spike_tests_release": "29 tests, 44 runs pass natively and under Node with the same verdicts; every run prints its poll count, equal on both targets",
+  "em_dash": "none in the diff or the patch"
+ },
+ "patch": {
+  "path": "docs/design/spikes/extents-follow-up.patch",
+  "diff": "git diff 2a8c069 917bb74",
+  "apply_check": "passes on 2a8c069",
+  "tree": "7e95f6e4b32ddfaf7f0934e2d97e4a53fb994357",
+  "tree_matches_last_commit": true,
+  "bytes": 166335,
+  "files": 18,
+  "lines_added": 4074,
+  "lines_removed": 13,
+  "header": "section 8.1 item 1's header lines; bytes, files and lines count the diff alone"
+ },
+ "check_round_1": {
+  "P1": "blocking, agreed and fixed: ring-coaxial-cylinder read literally expects a target status (Expected::CannotEnd); (a) passes every revolve input and the Decision gives (a)",
+  "P2": "fixed on the branch: RevolveTo::split_at_profile false and the run ring-plane-60 cutting-face-only (TargetPartlyReached)",
+  "P3": "agreed: the record and the ADR hand-off say the cone failure comes from the projection reading the criteria leave open",
+  "P4": "every row re-timed at ac09186; ellipse-taper-out draft 0.036 ms, its range noted",
+  "P5": "agreed: the closing check's reason is section 8.10's own check, not section 3.4.3's closing paragraph",
+  "P6": "no change: build.rs, the wasm crate's Cargo.toml and Cargo.lock are section 8.1 item 1's build files; the record names them",
+  "P7": "not done in check round 1's fix round, on a wrong reason (an out parameter keeps the message unchanged); done in check round 2's fix round (M1)"
+ },
+ "last_commit_full": "917bb74281ebb8ecf255884b3923e23503fda766",
+ "check_round_2_fix_commit": "917bb74",
+ "check_round_2": {
+  "sound": "true: no blocking problem; four minor problems M1 to M4",
+  "M1": "fixed on the branch at 917bb74: the bridge functions take failed_polls, the shim's FailedPolls writes the recorder's data there when the call leaves by an exception, and the facade returns ExtentFailure (the unchanged KernelError and the polls); every failing run now has its poll count and gaps, with every message and parity line unchanged",
+  "M2": "fixed in the test at 917bb74: with no end cap the angle check prints \"no end cap whose plane can be measured against 1.0471975511965976\" instead of a 0.0 rad fold over no faces; only ring-plane-60 feature's angle line and verdict text changed",
+  "M3": "agreed: the record, the Decision, the hand-off and this JSON give the cone ADR one statement: section 3.4.3 item 5's text (ElSLib projection) fails cone-full in 10.411 ms; the heights reading builds all three cone inputs (cone-full 11.443 ms); the ADR picks one",
+  "M4": "agreed: the Decision and the hand-off for features/revolve.md and section 3.4.4 name both amendments with their evidence (cutting-face-only TargetPartlyReached in 10.368 ms; Copy off leaves two planar faces unnamed)"
+ }
+}

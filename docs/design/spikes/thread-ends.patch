@@ -1,0 +1,4047 @@
+Kernel spike thread-ends: thread ends.
+
+Spec: docs/spec/kernel.md section 8.9 (M2 wave 2, section 8.1 item 8, ADR 0071).
+Branch: spike/kernel-thread-ends, kept only in the development container and never pushed.
+Last commit: 8298b0e (8298b0e1cc52e7e8ee5d2fa2baaa8a4eae4ef52d).
+Base commit: 2a8c069 (2a8c069e1cebad5c2befe5e61e925cc9b0c6a5b9).
+
+This file is git diff 2a8c069 8298b0e. To rebuild the branch's tree, check out the base commit and run git apply with this file at the root of the repository. git apply skips these lines and starts at the first diff line below.
+
+diff --git a/Cargo.lock b/Cargo.lock
+index ffc13f2..a3d0e9c 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -2702,6 +2702,7 @@ dependencies = [
+  "partsmith-budgets",
+  "partsmith-engine",
+  "partsmith-model",
++ "partsmith-occt-sys",
+  "partsmith-protocol",
+  "proptest",
+  "serde_json",
+diff --git a/crates/partsmith-occt-sys/benches/budgets.rs b/crates/partsmith-occt-sys/benches/budgets.rs
+index 4ff165b..c8f6b7b 100644
+--- a/crates/partsmith-occt-sys/benches/budgets.rs
++++ b/crates/partsmith-occt-sys/benches/budgets.rs
+@@ -13,6 +13,8 @@
+ 
+ #[path = "../tests/common/mod.rs"]
+ mod common;
++#[path = "../tests/thread_ends_inputs.rs"]
++mod thread_ends_inputs;
+ 
+ #[cfg(not(target_os = "emscripten"))]
+ use std::cell::LazyCell;
+@@ -30,11 +32,12 @@ use partsmith_mesh::TessellationTolerance;
+ #[cfg(not(target_os = "emscripten"))]
+ use partsmith_occt_sys::split;
+ use partsmith_occt_sys::{
+-    Axis, EdgeRadius, GeometryKind, Interrupt, PlanarCurve, PlanarLoop, PlanarProfile,
+-    PlanarRegion, Plane, Point, Point2, Shape, SubShapeKind, TaggedCurve, Transform, Vector, cut,
+-    extrude, fillet, fuse, make_box, make_cone, make_cylinder, make_profile, make_sphere,
+-    make_torus, read_step, shell, transform, write_step,
++    Axis, EdgeRadius, GeometryKind, HelixHand, Interrupt, LeftHandLayout, PlanarCurve, PlanarLoop,
++    PlanarProfile, PlanarRegion, Plane, Point, Point2, PollRecord, Shape, SubShapeKind,
++    TaggedCurve, Transform, Vector, cut, extrude, fillet, fuse, make_box, make_cone, make_cylinder,
++    make_profile, make_sphere, make_torus, read_step, shell, transform, write_step,
+ };
++use thread_ends_inputs::{Construction, Input, variant_name};
+ 
+ /// Times each operation runs; the median counts.
+ const RUNS: usize = 7;
+@@ -471,6 +474,117 @@ fn measure_web_interrupts(report: &mut Report) {
+     );
+ }
+ 
++/// The runs of each row of the thread-ends spike (kernel spec section 8.1 item 4).
++const SPIKE_RUNS: usize = 5;
++
++/// Section 8.9's time natively: the external M8 x 1.25 x 20 thread with its cut.
++const EXTERNAL_M8_BUDGET: Duration = Duration::from_millis(500);
++
++/// The input whose rows have `EXTERNAL_M8_BUDGET`.
++const BUDGETED_INPUT: &str = "external M8x1.25";
++
++/// Times one row of the thread-ends spike: the median of 5 runs of `build`, with the polls of
++/// those runs (their count, and the medians and largest of the time to the first poll, the
++/// longest gap, the time after the last, the longest of those three and the call's time outside
++/// the shim's recording). The row has `budget` natively, or prints its median.
++fn spike_row(
++    report: &mut Report,
++    row: &str,
++    budget: Option<Duration>,
++    mut build: impl FnMut() -> Result<PollRecord, String>,
++) {
++    if !report.includes(row) {
++        return;
++    }
++    let mut runs: Vec<(PollRecord, Duration)> = Vec::with_capacity(SPIKE_RUNS);
++    let time = median(SPIKE_RUNS, |_| {
++        let start = Instant::now();
++        let result = build();
++        let elapsed = start.elapsed();
++        match result {
++            Ok(record) => runs.push((record, elapsed)),
++            Err(error) => println!("{row}: {error}"),
++        }
++        elapsed
++    });
++    if let Some((record, _)) = runs.first() {
++        let median_and_most = |measure: fn(&PollRecord, Duration) -> Duration| {
++            let mut values: Vec<Duration> = runs
++                .iter()
++                .map(|(record, elapsed)| measure(record, *elapsed))
++                .collect();
++            values.sort();
++            (values[values.len() / 2], values[values.len() - 1])
++        };
++        let (first, first_most) = median_and_most(|record, _| record.first);
++        let (longest, longest_most) = median_and_most(|record, _| record.longest);
++        let (last, last_most) = median_and_most(|record, _| record.last);
++        // The longest time without a poll: before the first, between two or after the last.
++        let (unpolled, unpolled_most) =
++            median_and_most(|record, _| record.first.max(record.longest).max(record.last));
++        // The argument checks and conversions in `build`, outside the shim's recording.
++        let (outside, outside_most) =
++            median_and_most(|record, elapsed| elapsed.saturating_sub(record.total));
++        println!(
++            "{row}: polls {} first {first:.3?} (most {first_most:.3?}) longest {longest:.3?} (most {longest_most:.3?}) last {last:.3?} (most {last_most:.3?}) unpolled {unpolled:.3?} (most {unpolled_most:.3?}) outside the shim {outside:.3?} (most {outside_most:.3?})",
++            record.count
++        );
++    }
++    match budget {
++        Some(budget) if cfg!(not(target_os = "emscripten")) => {
++            report.record_time(row, time, budget);
++        }
++        _ => println!("{row}: median {time:.3?} (no budget)"),
++    }
++}
++
++/// The rows of the thread-ends spike (kernel spec section 8.9): every input with each
++/// construction, and the left hand with each layout. Natively the external M8 x 1.25 thread has
++/// 500 ms with each construction; the other rows, and every row under Node, print their medians.
++/// A groove cut whose groove is wider than its pitch exhausts memory in its cut (the spike's
++/// tests), which aborts the module under Node, so those rows run natively only. The
++/// decreasing-angle left hand fails in the division before its cut and runs under Node too.
++fn measure_thread_ends(report: &mut Report) {
++    for input in Input::all() {
++        let layouts: &[LeftHandLayout] = match input.hand {
++            HelixHand::Right => &[LeftHandLayout::DecreasingAngle],
++            HelixHand::Left => &[
++                LeftHandLayout::DecreasingAngle,
++                LeftHandLayout::MirroredFrame,
++            ],
++        };
++        for construction in Construction::ALL {
++            for layout in layouts {
++                let row = format!(
++                    "thread-ends {} {}",
++                    input.name,
++                    variant_name(construction, *layout)
++                );
++                let groove = input.groove();
++                // The decreasing-angle left hand stops in the division, before the cut.
++                let divides =
++                    input.hand == HelixHand::Right || *layout == LeftHandLayout::MirroredFrame;
++                let overlapping = construction == Construction::GrooveCut
++                    && divides
++                    && groove.inner_width.max(groove.outer_width) > groove.pitch;
++                if cfg!(target_os = "emscripten") && overlapping {
++                    if report.includes(&row) {
++                        println!("{row}: not run under Node, its groove is wider than its pitch");
++                    }
++                    continue;
++                }
++                let budget = (input.name == BUDGETED_INPUT).then_some(EXTERNAL_M8_BUDGET);
++                spike_row(report, &row, budget, || {
++                    input
++                        .build(construction, *layout)
++                        .map(|result| result.polls)
++                        .map_err(|error| error.to_string())
++                });
++            }
++        }
++    }
++}
++
+ fn main() -> ExitCode {
+     let mut report = Report::from_arguments();
+ 
+@@ -754,6 +868,7 @@ fn main() -> ExitCode {
+     }
+     #[cfg(target_os = "emscripten")]
+     measure_web_interrupts(&mut report);
++    measure_thread_ends(&mut report);
+ 
+     report.finish()
+ }
+diff --git a/crates/partsmith-occt-sys/build.rs b/crates/partsmith-occt-sys/build.rs
+index f8596a7..ccde9f4 100644
+--- a/crates/partsmith-occt-sys/build.rs
++++ b/crates/partsmith-occt-sys/build.rs
+@@ -54,6 +54,8 @@ const SOURCES: &[&str] = &[
+     "cpp/validity.cpp",
+     "cpp/history.cpp",
+     "cpp/interrupt.cpp",
++    "cpp/parameter_plane.cpp",
++    "cpp/thread.cpp",
+ ];
+ 
+ fn main() {
+diff --git a/crates/partsmith-occt-sys/cpp/internal.h b/crates/partsmith-occt-sys/cpp/internal.h
+index fe181aa..c0a9ed2 100644
+--- a/crates/partsmith-occt-sys/cpp/internal.h
++++ b/crates/partsmith-occt-sys/cpp/internal.h
+@@ -11,6 +11,8 @@
+ #include <BOPAlgo_Operation.hxx>
+ #include <BRepAdaptor_Surface.hxx>
+ #include <BRepTools_History.hxx>
++#include <Geom2d_Line.hxx>
++#include <Geom_ElementarySurface.hxx>
+ #include <Message_ProgressIndicator.hxx>
+ #include <Message_ProgressRange.hxx>
+ #include <Message_ProgressScope.hxx>
+@@ -22,10 +24,12 @@
+ #include <TopoDS_Edge.hxx>
+ #include <TopoDS_Face.hxx>
+ #include <TopoDS_Shape.hxx>
++#include <TopoDS_Vertex.hxx>
+ #include <gp_Ax2.hxx>
+ #include <gp_Ax3.hxx>
+ #include <gp_Dir.hxx>
+ #include <gp_Pnt.hxx>
++#include <gp_Pnt2d.hxx>
+ 
+ #include "partsmith-occt-sys/src/ffi.rs.h"
+ 
+@@ -70,6 +74,8 @@ class Polls {
+   Polls() : Polls(Handle(Interruption)()) {}
+   // The polls of a call that stops once `interrupt` is requested.
+   explicit Polls(const Interrupt &interrupt) : Polls(Handle(Interruption)(new Interruption(interrupt))) {}
++  // The polls of a call through `indicator`, for the helix-thread spike's recording indicator.
++  explicit Polls(const Handle(Interruption) &indicator);
+   Polls(const Polls &) = delete;
+   Polls &operator=(const Polls &) = delete;
+ 
+@@ -96,8 +102,6 @@ class Polls {
+   }
+ 
+  private:
+-  explicit Polls(const Handle(Interruption) &indicator);
+-
+   // Raises Partsmith_Canceled naming `algorithm` when the indicator has answered true.
+   void stop_if_answered(const char *algorithm) const;
+ 
+@@ -256,6 +260,12 @@ void store_result_pcurves(CheckInputs &inputs, const TopoDS_Shape &result);
+ // unchanged face of an input.
+ bool changed_part_valid(const TopoDS_Shape &shape, const CheckInputs &inputs);
+ 
++// Repairs an invalid result with ShapeFix_Shape on a copy (the result may share sub-shapes with
++// the operation's inputs). When the whole repaired result is valid, and still holds a solid if
++// `shape` held one, replaces `shape` with it, merges the repair into `history` and returns true.
++// Otherwise leaves both as they were and returns false. `polls` polls before each step.
++bool repair(TopoDS_Shape &shape, const Handle(BRepTools_History) &history, Polls &polls);
++
+ // Checks what the operation produced or changed in its result relative to `inputs`, the shapes
+ // it ran on, with the checks of BRepCheck_Analyzer (the whole result when no unchanged face of
+ // an input is in it). An invalid result is repaired with ShapeFix_Shape (on a copy, so shared
+@@ -337,6 +347,48 @@ TopoDS_Shape run_boolean(BOPAlgo_Operation operation, const TopoDS_Shape &target
+ // (kernel spec section 3.7, item 2).
+ Handle(IMeshTools_MeshAlgoFactory) mesh_algorithm_factory();
+ 
++// parameter_plane.cpp: the parameter-plane map of a cylinder or a cone (kernel spec sections 8.2
++// and 8.3).
++
++// The tolerance of the 3D curves BRepLib builds for edges on a cylinder or a cone: a tenth of
++// the modeling tolerance.
++constexpr double kCurveTolerance = 1e-7;
++
++// A helix as a line of a surface's parameter plane, and the line's parameter length of one turn.
++struct HelixLine {
++  Handle(Geom2d_Line) line;
++  double turn_length;
++};
++
++// The cylinder (half-angle 0) or cone of `surface`: a Geom_CylindricalSurface or a
++// Geom_ConicalSurface about the frame's normal, with `radius` at the frame's origin. When
++// `mirrored`, the frame's y axis is reversed, so the surface's angles turn clockwise.
++Handle(Geom_ElementarySurface) wrap_surface(const WrapSurfaceData &surface, bool mirrored);
++
++// The v parameter of the surface at `height` along its axis.
++double parameter_height(const WrapSurfaceData &surface, double height);
++
++// The point of the surface's parameter plane that the point (x, y) of the developed plane maps
++// to: the plane tangent to the surface along the line at angle 0, with x along the circle at
++// height 0 and y along the surface's line. Affine on a cylinder, polar about the apex on a cone.
++gp_Pnt2d developed_to_parameter(const WrapSurfaceData &surface, double x, double y);
++
++// The helix that starts at angle `phase` and `height` and rises `pitch` along the axis per turn:
++// a Geom2d_Line of the parameter plane, along decreasing angles when `left` (kernel spec section
++// 3.4.14 item 2).
++HelixLine helix_line(const WrapSurfaceData &surface, double phase, double height, double pitch,
++                     bool left);
++
++// The edge on `surface` along `curve` of its parameter plane from `first` to `last`, with its 3D
++// curve built by BRepLib::BuildCurve3d within kCurveTolerance, which `turns` turns of a helix may
++// need several segments for. Raises StdFail_NotDone when the approximation misses the tolerance.
++TopoDS_Edge edge_on_surface(const Handle(Geom_Surface) &surface, const Handle(Geom2d_Curve) &curve,
++                            const TopoDS_Vertex &first, const TopoDS_Vertex &last,
++                            double first_parameter, double last_parameter, double turns);
++
++// A vertex at the point of `surface` at `point` of its parameter plane.
++TopoDS_Vertex vertex_on_surface(const Handle(Geom_Surface) &surface, const gp_Pnt2d &point);
++
+ // exchange.cpp
+ 
+ // Runs the one-time initialization of OCCT's process-wide state: removes the default message
+diff --git a/crates/partsmith-occt-sys/cpp/parameter_plane.cpp b/crates/partsmith-occt-sys/cpp/parameter_plane.cpp
+new file mode 100644
+index 0000000..8ed7045
+--- /dev/null
++++ b/crates/partsmith-occt-sys/cpp/parameter_plane.cpp
+@@ -0,0 +1,138 @@
++// The parameter-plane map of a cylinder or a cone (kernel spec sections 8.2 and 8.3): points of
++// the developed plane and helices become points and lines of the surface's parameter plane, and
++// edges on the surface with their 3D curves built by BRepLib. The thread construction of the
++// helix-thread spike and the wrap emboss of the wrap-emboss spike share this code path.
++#include <algorithm>
++#include <cmath>
++
++#include <BRepBuilderAPI_MakeEdge.hxx>
++#include <BRepLib.hxx>
++#include <BRep_Builder.hxx>
++#include <Geom2d_Line.hxx>
++#include <Geom_ConicalSurface.hxx>
++#include <Geom_CylindricalSurface.hxx>
++#include <ShapeAnalysis_Edge.hxx>
++#include <TopoDS_Compound.hxx>
++
++#include "partsmith-occt-sys/cpp/internal.h"
++
++namespace partsmith {
++namespace occt {
++
++using namespace detail;
++
++namespace {
++
++// The most segments BRepLib may give the 3D curve of one turn of a helix, and of any curve.
++constexpr int kSegmentsPerTurn = 8;
++constexpr int kLeastSegments = 30;
++// The highest degree of a 3D curve, BRepLib's default.
++constexpr int kCurveDegree = 14;
++// The samples ShapeAnalysis_Edge compares the 3D curve with the curve on the surface at.
++constexpr int kCurveSamples = 23;
++
++}  // namespace
++
++namespace detail {
++
++Handle(Geom_ElementarySurface) wrap_surface(const WrapSurfaceData &surface, bool mirrored) {
++  gp_Ax3 frame = to_ax3(surface.frame);
++  if (mirrored) {
++    frame.YReverse();
++  }
++  if (surface.half_angle == 0.0) {
++    return new Geom_CylindricalSurface(frame, surface.radius);
++  }
++  return new Geom_ConicalSurface(frame, surface.half_angle, surface.radius);
++}
++
++double parameter_height(const WrapSurfaceData &surface, double height) {
++  return height / std::cos(surface.half_angle);
++}
++
++gp_Pnt2d developed_to_parameter(const WrapSurfaceData &surface, double x, double y) {
++  if (surface.half_angle == 0.0) {
++    // A cylinder of radius r develops onto the plane by u = x / r and v = y.
++    return gp_Pnt2d(x / surface.radius, y);
++  }
++  // A cone develops onto a sector about its apex: polar coordinates about the apex give the
++  // slant distance (v) and the angle, which is u times the sine of the half-angle.
++  const double sine = std::sin(surface.half_angle);
++  const double side = sine > 0.0 ? 1.0 : -1.0;
++  const double apex = surface.radius / sine;
++  const double along = side * (y + apex);
++  const double distance = std::hypot(x, along);
++  return gp_Pnt2d(std::atan2(x, along) / std::fabs(sine), side * distance - apex);
++}
++
++HelixLine helix_line(const WrapSurfaceData &surface, double phase, double height, double pitch,
++                     bool left) {
++  const gp_Vec2d turn((left ? -2.0 : 2.0) * M_PI, parameter_height(surface, pitch));
++  const gp_Pnt2d start(phase, parameter_height(surface, height));
++  return HelixLine{new Geom2d_Line(start, gp_Dir2d(turn)), turn.Magnitude()};
++}
++
++TopoDS_Edge edge_on_surface(const Handle(Geom_Surface) &surface, const Handle(Geom2d_Curve) &curve,
++                            const TopoDS_Vertex &first, const TopoDS_Vertex &last,
++                            double first_parameter, double last_parameter, double turns) {
++  BRepBuilderAPI_MakeEdge make(curve, surface, first, last, first_parameter, last_parameter);
++  if (!make.IsDone()) {
++    raise_not_done("BRepBuilderAPI_MakeEdge failed with status " +
++                   std::to_string(static_cast<int>(make.Error())));
++  }
++  TopoDS_Edge edge = make.Edge();
++  const int segments =
++      std::max(kLeastSegments, kSegmentsPerTurn * static_cast<int>(std::ceil(turns)));
++  if (!BRepLib::BuildCurve3d(edge, kCurveTolerance, GeomAbs_C1, kCurveDegree, segments)) {
++    raise_not_done("BRepLib::BuildCurves3d gave the edge no 3D curve");
++  }
++  // BRepLib sets the edge's tolerance to the one asked for whatever the approximation reached,
++  // so the edge is checked against the curve on its surface.
++  double deviation = 0.0;
++  ShapeAnalysis_Edge().CheckSameParameter(edge, deviation, kCurveSamples);
++  if (deviation > kCurveTolerance) {
++    raise_not_done("BRepLib::BuildCurves3d approximated an edge within " +
++                   std::to_string(deviation) + " mm, more than its tolerance");
++  }
++  return edge;
++}
++
++TopoDS_Vertex vertex_on_surface(const Handle(Geom_Surface) &surface, const gp_Pnt2d &point) {
++  TopoDS_Vertex vertex;
++  BRep_Builder().MakeVertex(vertex, surface->Value(point.X(), point.Y()), kCurveTolerance);
++  return vertex;
++}
++
++}  // namespace detail
++
++std::shared_ptr<Shape> wrap_curves(const WrapSurfaceData &surface,
++                                   rust::Slice<const WrapCurveData> curves) {
++  const Handle(Geom_Surface) geometry = wrap_surface(surface, false);
++  std::vector<TopoDS_Shape> edges;
++  for (const WrapCurveData &curve : curves) {
++    if (curve.kind == WrapCurveType::Helix) {
++      const HelixLine helix =
++          helix_line(surface, curve.phase, curve.height, curve.pitch, false);
++      const double length = helix.turn_length * curve.turns;
++      const TopoDS_Vertex first = vertex_on_surface(geometry, helix.line->Value(0.0));
++      const TopoDS_Vertex last = vertex_on_surface(geometry, helix.line->Value(length));
++      edges.push_back(
++          edge_on_surface(geometry, helix.line, first, last, 0.0, length, curve.turns));
++      continue;
++    }
++    // A segment of the developed plane: its image is a line of the parameter plane on a
++    // cylinder, where the map is affine. The facade refuses segments on a cone.
++    const gp_Pnt2d start = developed_to_parameter(surface, curve.start_x, curve.start_y);
++    const gp_Pnt2d end = developed_to_parameter(surface, curve.end_x, curve.end_y);
++    const gp_Vec2d along(start, end);
++    const Handle(Geom2d_Line) line = new Geom2d_Line(start, gp_Dir2d(along));
++    const double turns = std::fabs(along.X()) / (2.0 * M_PI);
++    edges.push_back(edge_on_surface(geometry, line, vertex_on_surface(geometry, start),
++                                    vertex_on_surface(geometry, end), 0.0, along.Magnitude(),
++                                    turns));
++  }
++  return make_shape(compound_of(edges));
++}
++
++}  // namespace occt
++}  // namespace partsmith
+diff --git a/crates/partsmith-occt-sys/cpp/shim.h b/crates/partsmith-occt-sys/cpp/shim.h
+index d540d25..930bc36 100644
+--- a/crates/partsmith-occt-sys/cpp/shim.h
++++ b/crates/partsmith-occt-sys/cpp/shim.h
+@@ -89,6 +89,13 @@ struct SplitData;
+ struct MeshData;
+ struct StepBodyData;
+ struct StepImportData;
++struct WrapSurfaceData;
++struct WrapCurveData;
++struct ThreadSpecData;
++struct ThreadData;
++struct CheckedBooleanData;
++struct AnnulusData;
++struct ThreadEndsData;
+ enum class ElementKind : std::uint8_t;
+ enum class ContinuityType : std::uint8_t;
+ enum class ShapeType : std::uint8_t;
+@@ -185,6 +192,20 @@ SplitData split(const Shape &shape, const Frame &plane, const Interrupt &interru
+ std::shared_ptr<Shape> section(const Shape &shape, const Frame &plane);
+ OpResultData compound(rust::Slice<const ShapeHandle> shapes);
+ 
++// parameter_plane.cpp
++std::shared_ptr<Shape> wrap_curves(const WrapSurfaceData &surface,
++                                   rust::Slice<const WrapCurveData> curves);
++
++// thread.cpp
++ThreadData modeled_thread(const Shape &base, const ThreadSpecData &spec, bool external,
++                          const Interrupt &interrupt);
++CheckedBooleanData checked_boolean(const Shape &target, const Shape &tool, bool fuse,
++                                   const Interrupt &interrupt);
++rust::Vec<Vec3> edge_points(const Shape &shape, std::uint32_t edge, std::uint32_t count);
++ThreadEndsData thread_ends(const Shape &base, const ThreadSpecData &spec, const AnnulusData &annulus,
++                           bool groove_cut, rust::Slice<const Vec3> offsets,
++                           const Interrupt &interrupt);
++
+ // interrupt.cpp
+ void wait_for_interrupt(const Interrupt &interrupt, double limit);
+ #ifdef __EMSCRIPTEN__
+diff --git a/crates/partsmith-occt-sys/cpp/thread.cpp b/crates/partsmith-occt-sys/cpp/thread.cpp
+new file mode 100644
+index 0000000..b033456
+--- /dev/null
++++ b/crates/partsmith-occt-sys/cpp/thread.cpp
+@@ -0,0 +1,516 @@
++// The modeled thread of the helix-thread spike (kernel spec section 8.2): a tooth between two
++// coaxial cylinders or cones, built by ThruSections between helical wires with one edge per turn
++// and divided per turn (`lofted-divided`, ADR 0074), then fused to its base or cut from it. The
++// spike's indicator records when it is polled (section 8.1 item 4).
++#include <algorithm>
++#include <chrono>
++#include <cmath>
++#include <optional>
++#include <utility>
++#include <vector>
++
++#include <BRepAdaptor_Curve.hxx>
++#include <BRepBuilderAPI_MakeFace.hxx>
++#include <BRepBuilderAPI_MakePolygon.hxx>
++#include <BRepCheck_Analyzer.hxx>
++#include <BRepOffsetAPI_ThruSections.hxx>
++#include <BRepPrimAPI_MakeRevol.hxx>
++#include <BRep_Builder.hxx>
++#include <ShapeBuild_ReShape.hxx>
++#include <ShapeExtend.hxx>
++#include <ShapeUpgrade_ShapeDivideAngle.hxx>
++#include <TopLoc_Location.hxx>
++#include <TopoDS.hxx>
++#include <TopoDS_Compound.hxx>
++#include <TopoDS_Wire.hxx>
++#include <gp_Ax1.hxx>
++#include <gp_Trsf.hxx>
++
++#include "partsmith-occt-sys/cpp/internal.h"
++
++namespace partsmith {
++namespace occt {
++
++using namespace detail;
++
++namespace {
++
++using Clock = std::chrono::steady_clock;
++
++// The milliseconds of a duration.
++double milliseconds(Clock::duration duration) {
++  return std::chrono::duration<double, std::milli>(duration).count();
++}
++
++// The spike's indicator: answers as the shim's indicator does, and records the time of each
++// poll, so the spike can report the polls of a call and the longest gap between them.
++class PollRecorder : public Interruption {
++ public:
++  explicit PollRecorder(const Interrupt &interrupt)
++      : Interruption(interrupt), start_(Clock::now()), last_(start_) {}
++
++  Standard_Boolean UserBreak() override {
++    const Clock::time_point now = Clock::now();
++    if (count_ == 0) {
++      first_ = now - start_;
++    } else {
++      longest_ = std::max(longest_, now - last_);
++    }
++    last_ = now;
++    ++count_;
++    return Interruption::UserBreak();
++  }
++
++  // The polls so far, with the time from the last one to now as the end of the call.
++  PollData data() const {
++    const Clock::time_point now = Clock::now();
++    return PollData{count_, milliseconds(first_), milliseconds(longest_),
++                    milliseconds(now - last_), milliseconds(now - start_)};
++  }
++
++ private:
++  Clock::time_point start_;
++  Clock::time_point last_;
++  Clock::duration first_{};
++  Clock::duration longest_{};
++  std::uint64_t count_ = 0;
++};
++
++// A construction element with its role.
++struct Role {
++  TopoDS_Shape element;
++  ThreadPart part;
++  std::uint32_t piece;
++  HistorySource source;
++};
++
++// A tooth with the roles of its elements, read from the history of the builder that made it.
++struct Tooth {
++  TopoDS_Shape shape;
++  std::vector<Role> roles;
++};
++
++// The axial positions of the tooth's four corners relative to its inner lower corner.
++struct Corners {
++  double inner_lower;
++  double inner_upper;
++  double outer_lower;
++  double outer_upper;
++};
++
++Corners corners_of(const ThreadSpecData &spec) {
++  const double outer_lower = (spec.inner_width - spec.outer_width) / 2.0;
++  return Corners{0.0, spec.inner_width, outer_lower, outer_lower + spec.outer_width};
++}
++
++// The surface of the tooth's inner side (`outer` false) or outer side, in the spec's frame turned
++// about its normal to the thread's phase.
++WrapSurfaceData side_surface(const ThreadSpecData &spec, bool outer) {
++  const gp_Ax3 axes = to_ax3(spec.frame);
++  const gp_Dir x_axis = axes.XDirection().Rotated(axes.Axis(), spec.phase);
++  Frame frame = spec.frame;
++  frame.x_axis = Vec3{x_axis.X(), x_axis.Y(), x_axis.Z()};
++  return WrapSurfaceData{frame, spec.inner_radius + (outer ? spec.depth : 0.0),
++                         spec.half_angle};
++}
++
++// The parameters along a helix line where its pieces end: one piece per turn from the start; the
++// last parameter is the helix's end.
++std::vector<double> piece_ends(const ThreadSpecData &spec, double turn_length) {
++  std::vector<double> ends;
++  for (int turn = 1; turn < spec.turns - 1e-9; ++turn) {
++    ends.push_back(turn * turn_length);
++  }
++  ends.push_back(spec.turns * turn_length);
++  return ends;
++}
++
++// The helical edges of one side of the tooth, piece by piece, with the vertices at their ends,
++// and the segments of the parameter plane from the lower helix up to the upper one at the start
++// and the end. Vertex `k` is at the start of piece `k`; the last ones are at the end.
++struct Side {
++  bool outer;
++  std::vector<TopoDS_Vertex> lower_vertices;
++  std::vector<TopoDS_Vertex> upper_vertices;
++  std::vector<TopoDS_Edge> lower_edges;
++  std::vector<TopoDS_Edge> upper_edges;
++  TopoDS_Edge start_segment;
++  TopoDS_Edge end_segment;
++
++  std::size_t pieces() const { return lower_edges.size(); }
++};
++
++// The edges of one side: each helix a line of the side's parameter plane made edges piece by
++// piece. The side's frame turns to the thread's phase, so its helices start at angle 0 of its
++// parameter plane, where ShapeUpgrade_ShapeDivideAngle divides its faces. A left-hand thread's
++// lines run along decreasing angles, or along increasing angles of a mirrored frame.
++Side side_of(const ThreadSpecData &spec, bool outer) {
++  const WrapSurfaceData surface = side_surface(spec, outer);
++  const Handle(Geom_Surface) geometry = wrap_surface(surface, spec.mirrored);
++  const Corners corners = corners_of(spec);
++  const double lower = spec.start + (outer ? corners.outer_lower : corners.inner_lower);
++  const double upper = spec.start + (outer ? corners.outer_upper : corners.inner_upper);
++  const HelixLine lower_helix = helix_line(surface, 0.0, lower, spec.pitch, spec.decreasing);
++  const HelixLine upper_helix = helix_line(surface, 0.0, upper, spec.pitch, spec.decreasing);
++  const std::vector<double> ends = piece_ends(spec, lower_helix.turn_length);
++
++  Side side{outer, {}, {}, {}, {}, {}, {}};
++  auto helix_vertices = [&](const HelixLine &helix) {
++    std::vector<TopoDS_Vertex> vertices{vertex_on_surface(geometry, helix.line->Value(0.0))};
++    for (double end : ends) {
++      vertices.push_back(vertex_on_surface(geometry, helix.line->Value(end)));
++    }
++    return vertices;
++  };
++  side.lower_vertices = helix_vertices(lower_helix);
++  side.upper_vertices = helix_vertices(upper_helix);
++  auto helix_edges = [&](const HelixLine &helix, const std::vector<TopoDS_Vertex> &vertices) {
++    std::vector<TopoDS_Edge> edges;
++    double previous = 0.0;
++    for (std::size_t piece = 0; piece < ends.size(); ++piece) {
++      const double turns = (ends[piece] - previous) / helix.turn_length;
++      edges.push_back(edge_on_surface(geometry, helix.line, vertices[piece], vertices[piece + 1],
++                                      previous, ends[piece], turns));
++      previous = ends[piece];
++    }
++    return edges;
++  };
++  side.lower_edges = helix_edges(lower_helix, side.lower_vertices);
++  side.upper_edges = helix_edges(upper_helix, side.upper_vertices);
++  // The segments rise from the lower helix to the upper one, `turns` turns from the start.
++  const double length = parameter_height(surface, upper) - parameter_height(surface, lower);
++  auto segment = [&](double turns, const TopoDS_Vertex &from, const TopoDS_Vertex &to) {
++    const double angle = (spec.decreasing ? -2.0 : 2.0) * M_PI * turns;
++    const gp_Pnt2d start(angle, parameter_height(surface, lower + spec.pitch * turns));
++    const Handle(Geom2d_Line) line = new Geom2d_Line(start, gp_Dir2d(0.0, 1.0));
++    return edge_on_surface(geometry, line, from, to, 0.0, length, 0.0);
++  };
++  side.start_segment = segment(0.0, side.lower_vertices.front(), side.upper_vertices.front());
++  side.end_segment = segment(spec.turns, side.lower_vertices.back(), side.upper_vertices.back());
++  return side;
++}
++
++// The closed wire of a side: the lower helix forward, the segment at the end, the upper helix
++// back and the segment at the start, which rises and so is walked in reverse.
++TopoDS_Wire band_wire(const Side &side) {
++  BRep_Builder builder;
++  TopoDS_Wire wire;
++  builder.MakeWire(wire);
++  for (const TopoDS_Edge &edge : side.lower_edges) {
++    builder.Add(wire, edge);
++  }
++  builder.Add(wire, side.end_segment);
++  for (std::size_t piece = side.pieces(); piece-- > 0;) {
++    builder.Add(wire, side.upper_edges[piece].Reversed());
++  }
++  builder.Add(wire, side.start_segment.Reversed());
++  wire.Closed(Standard_True);
++  return wire;
++}
++
++// The part of a vertex at `position` along a side's helices: its start, its end, or between two
++// pieces.
++ThreadPart vertex_part(const Side &side, std::size_t position) {
++  return position == 0               ? ThreadPart::StartVertex
++         : position == side.pieces() ? ThreadPart::EndVertex
++                                     : ThreadPart::RulingVertex;
++}
++
++// The roles of a side's section edges and vertices, which are elements of the tooth themselves.
++void add_section_roles(const Side &side, std::vector<Role> &roles) {
++  const ThreadPart lower = side.outer ? ThreadPart::OuterLower : ThreadPart::InnerLower;
++  const ThreadPart upper = side.outer ? ThreadPart::OuterUpper : ThreadPart::InnerUpper;
++  for (std::size_t piece = 0; piece < side.pieces(); ++piece) {
++    const auto number = static_cast<std::uint32_t>(piece);
++    roles.push_back({side.lower_edges[piece], lower, number, HistorySource::Section});
++    roles.push_back({side.upper_edges[piece], upper, number, HistorySource::Section});
++  }
++  roles.push_back({side.start_segment, ThreadPart::StartEdge, 0, HistorySource::Section});
++  roles.push_back({side.end_segment, ThreadPart::EndEdge, 0, HistorySource::Section});
++  for (std::size_t position = 0; position <= side.pieces(); ++position) {
++    for (const TopoDS_Vertex &vertex :
++         {side.lower_vertices[position], side.upper_vertices[position]}) {
++      roles.push_back({vertex, vertex_part(side, position), static_cast<std::uint32_t>(position),
++                       HistorySource::Section});
++    }
++  }
++}
++
++// Replaces each role's element by its images in `history`, dropping removed elements.
++void follow(std::vector<Role> &roles, const Handle(BRepTools_History) &history) {
++  std::vector<Role> followed;
++  for (const Role &role : roles) {
++    if (history->IsRemoved(role.element)) {
++      continue;
++    }
++    const TopTools_ListOfShape &images = history->Modified(role.element);
++    if (images.IsEmpty()) {
++      followed.push_back(role);
++    }
++    for (const TopoDS_Shape &image : images) {
++      followed.push_back({image, role.part, role.piece, role.source});
++    }
++  }
++  roles = std::move(followed);
++}
++
++// Construction (a) divided per turn: BRepOffsetAPI_ThruSections, ruled and solid, between the
++// helical wires on the inner and outer sides, the construction of OCCT's bottle tutorial. The
++// roles come from its history: the caps (`FirstShape`, `LastShape`), the face each inner section
++// edge generates (`GeneratedFace`), the edge each inner section vertex generates (`Generated`)
++// and the section edges and vertices themselves. ShapeUpgrade_ShapeDivideAngle then divides the
++// faces on the cylinders or cones at every turn, and the roles follow its history.
++Tooth lofted_tooth(const ThreadSpecData &spec, Polls &polls) {
++  polls.before("BRepBuilderAPI_MakeEdge");
++  const Side inner = side_of(spec, false);
++  polls.before("BRepBuilderAPI_MakeEdge");
++  const Side outer = side_of(spec, true);
++  BRepOffsetAPI_ThruSections loft(Standard_True, Standard_True, kLinear);
++  loft.AddWire(band_wire(inner));
++  loft.AddWire(band_wire(outer));
++  loft.CheckCompatibility(Standard_False);
++  polls.run("BRepOffsetAPI_ThruSections",
++            [&](const Message_ProgressRange &range) { loft.Build(range); });
++  if (!loft.IsDone()) {
++    raise_not_done("BRepOffsetAPI_ThruSections failed with status " +
++                   std::to_string(static_cast<int>(loft.GetStatus())));
++  }
++  Tooth tooth{loft.Shape(), {}};
++  std::vector<Role> &roles = tooth.roles;
++  add_section_roles(inner, roles);
++  add_section_roles(outer, roles);
++  roles.push_back({loft.FirstShape(), ThreadPart::InnerFace, 0, HistorySource::FirstShape});
++  roles.push_back({loft.LastShape(), ThreadPart::OuterFace, 0, HistorySource::LastShape});
++  for (std::size_t piece = 0; piece < inner.pieces(); ++piece) {
++    const auto number = static_cast<std::uint32_t>(piece);
++    roles.push_back({loft.GeneratedFace(inner.lower_edges[piece]), ThreadPart::LowerFlank, number,
++                     HistorySource::GeneratedFace});
++    roles.push_back({loft.GeneratedFace(inner.upper_edges[piece]), ThreadPart::UpperFlank, number,
++                     HistorySource::GeneratedFace});
++  }
++  roles.push_back({loft.GeneratedFace(inner.start_segment), ThreadPart::StartFace, 0,
++                   HistorySource::GeneratedFace});
++  roles.push_back({loft.GeneratedFace(inner.end_segment), ThreadPart::EndFace, 0,
++                   HistorySource::GeneratedFace});
++  for (std::size_t position = 0; position <= inner.pieces(); ++position) {
++    const ThreadPart part = position == 0               ? ThreadPart::StartEdge
++                            : position == inner.pieces() ? ThreadPart::EndEdge
++                                                         : ThreadPart::Ruling;
++    for (const TopoDS_Vertex &vertex :
++         {inner.lower_vertices[position], inner.upper_vertices[position]}) {
++      for (const TopoDS_Shape &edge : loft.Generated(vertex)) {
++        roles.push_back({edge, part, static_cast<std::uint32_t>(position),
++                         HistorySource::GeneratedFromVertex});
++      }
++    }
++  }
++  polls.before("ShapeUpgrade_ShapeDivideAngle");
++  ShapeUpgrade_ShapeDivideAngle divide(2.0 * M_PI, tooth.shape);
++  divide.Perform();
++  if (divide.Status(ShapeExtend_FAIL)) {
++    raise_not_done("ShapeUpgrade_ShapeDivideAngle failed");
++  }
++  tooth.shape = divide.Result();
++  follow(roles, divide.GetContext()->History());
++  return tooth;
++}
++
++// The kind of a face, edge or vertex; nothing for other types.
++std::optional<ElementKind> element_kind(TopAbs_ShapeEnum type) {
++  switch (type) {
++    case TopAbs_FACE:
++      return ElementKind::Face;
++    case TopAbs_EDGE:
++      return ElementKind::Edge;
++    case TopAbs_VERTEX:
++      return ElementKind::Vertex;
++    default:
++      return std::nullopt;
++  }
++}
++
++// Checks a whole shape and repairs it when it is not valid, as section 3.5 does, recording which.
++ValidityType check_and_repair(TopoDS_Shape &shape, const Handle(BRepTools_History) &history,
++                              Polls &polls) {
++  polls.before("BRepCheck_Analyzer");
++  if (BRepCheck_Analyzer(shape).IsValid()) {
++    return ValidityType::AsBuilt;
++  }
++  return repair(shape, history, polls) ? ValidityType::AfterRepair : ValidityType::Invalid;
++}
++
++// The boolean of section 3.4.5 on copies of `target` and `tool`, its whole result checked and
++// repaired. History inputs: [target, tool].
++CheckedBooleanData boolean_of(const Shape &target, const Shape &tool, bool fuse, Polls &polls) {
++  polls.before("BRepBuilderAPI_Copy");
++  const Shape target_copy = copy_elements(target);
++  polls.before("BRepBuilderAPI_Copy");
++  const Shape tool_copy = copy_elements(tool);
++  TopTools_ListOfShape tools;
++  tools.Append(tool_copy.get());
++  Handle(BRepTools_History) history = new BRepTools_History;
++  TopoDS_Shape result = solids_only(run_boolean(fuse ? BOPAlgo_FUSE : BOPAlgo_CUT,
++                                                target_copy.get(), tools, true, history, polls));
++  const ValidityType validity = check_and_repair(result, history, polls);
++  return CheckedBooleanData{op_result(result, history, {target_copy.get(), tool_copy.get()}),
++                            validity};
++}
++
++// The thread-ends spike (kernel spec section 8.9).
++
++// The annulus of construction (b): the rectangle between its radii and heights in the half-plane
++// of the frame's x axis, revolved a full turn about the frame's normal.
++TopoDS_Shape annulus_solid(const ThreadSpecData &spec, const AnnulusData &annulus, Polls &polls) {
++  const gp_Ax2 axes = to_ax2(spec.frame);
++  const auto point = [&](double radius, double height) {
++    return gp_Pnt(axes.Location().XYZ() + axes.XDirection().XYZ() * radius +
++                  axes.Direction().XYZ() * height);
++  };
++  polls.before("BRepPrimAPI_MakeRevol");
++  BRepBuilderAPI_MakePolygon rectangle(point(annulus.inner_radius, annulus.bottom),
++                                       point(annulus.outer_radius, annulus.bottom),
++                                       point(annulus.outer_radius, annulus.top),
++                                       point(annulus.inner_radius, annulus.top), Standard_True);
++  const BRepBuilderAPI_MakeFace face(rectangle.Wire(), Standard_True);
++  BRepPrimAPI_MakeRevol revolution(face.Face(), gp_Ax1(axes.Location(), axes.Direction()),
++                                   2.0 * M_PI);
++  if (!revolution.IsDone()) {
++    raise_not_done("BRepPrimAPI_MakeRevol failed");
++  }
++  return revolution.Shape();
++}
++
++// Copies of one shape, each moved by its offset and sharing the shape's geometry.
++struct Copies {
++  std::vector<TopoDS_Shape> shapes;
++  std::vector<TopLoc_Location> locations;
++};
++
++// The copies of `shape` at `offsets`. A zero offset keeps the shape itself.
++Copies translated(const TopoDS_Shape &shape, rust::Slice<const Vec3> offsets) {
++  Copies copies;
++  for (const Vec3 &offset : offsets) {
++    TopLoc_Location location;
++    if (offset.x != 0.0 || offset.y != 0.0 || offset.z != 0.0) {
++      gp_Trsf translation;
++      translation.SetTranslation(gp_Vec(offset.x, offset.y, offset.z));
++      location = TopLoc_Location(translation);
++    }
++    copies.shapes.push_back(shape.Moved(location));
++    copies.locations.push_back(location);
++  }
++  return copies;
++}
++
++// One boolean of the spike: `operation` of `target` with every tool in one call, as section 3.4.5
++// runs it, its whole result checked and repaired. History inputs: [target, the tools' compound].
++BooleanStepData boolean_step(BOPAlgo_Operation operation, const TopoDS_Shape &target,
++                             const std::vector<TopoDS_Shape> &tools, Polls &polls) {
++  TopTools_ListOfShape tool_list;
++  for (const TopoDS_Shape &tool : tools) {
++    tool_list.Append(tool);
++  }
++  const TopoDS_Compound tool = compound_of(tools);
++  Handle(BRepTools_History) history = new BRepTools_History;
++  TopoDS_Shape result =
++      solids_only(run_boolean(operation, target, tool_list, true, history, polls));
++  const ValidityType validity = check_and_repair(result, history, polls);
++  return BooleanStepData{op_result(result, history, {target, tool}), make_shape(target),
++                         make_shape(tool), validity};
++}
++
++}  // namespace
++
++ThreadData modeled_thread(const Shape &base, const ThreadSpecData &spec, bool external,
++                          const Interrupt &interrupt) {
++  const Handle(PollRecorder) recorder = new PollRecorder(interrupt);
++  Polls polls{Handle(Interruption)(recorder)};
++  Tooth tooth = lofted_tooth(spec, polls);
++  Handle(BRepTools_History) repair_history = new BRepTools_History;
++  const ValidityType thread_validity = check_and_repair(tooth.shape, repair_history, polls);
++  if (thread_validity == ValidityType::Invalid) {
++    raise_invalid_result("the thread construction stays invalid after ShapeFix_Shape");
++  }
++  const std::shared_ptr<Shape> thread_shape = make_shape(tooth.shape);
++  CheckedBooleanData boolean = boolean_of(base, *thread_shape, external, polls);
++
++  // The roles of the construction's elements, through the repair when it ran.
++  follow(tooth.roles, repair_history);
++  rust::Vec<ThreadRoleData> roles;
++  for (const Role &role : tooth.roles) {
++    const std::optional<ElementKind> kind =
++        role.element.IsNull() ? std::nullopt : element_kind(role.element.ShapeType());
++    const int index = kind ? thread_shape->map(*kind).FindIndex(role.element) : 0;
++    if (index > 0) {
++      roles.push_back(ThreadRoleData{*kind, static_cast<std::uint32_t>(index), role.part,
++                                     role.piece, role.source});
++    }
++  }
++  return ThreadData{std::move(boolean.result), thread_shape, std::move(roles), thread_validity,
++                    boolean.validity, recorder->data()};
++}
++
++CheckedBooleanData checked_boolean(const Shape &target, const Shape &tool, bool fuse,
++                                   const Interrupt &interrupt) {
++  Polls polls(interrupt);
++  return boolean_of(target, tool, fuse, polls);
++}
++
++ThreadEndsData thread_ends(const Shape &base, const ThreadSpecData &spec, const AnnulusData &annulus,
++                           bool groove_cut, rust::Slice<const Vec3> offsets,
++                           const Interrupt &interrupt) {
++  const Handle(PollRecorder) recorder = new PollRecorder(interrupt);
++  Polls polls{Handle(Interruption)(recorder)};
++  // The groove of construction (a) or the tooth of (b), checked and repaired alone.
++  Tooth loft = lofted_tooth(spec, polls);
++  Handle(BRepTools_History) repair_history = new BRepTools_History;
++  const ValidityType loft_validity = check_and_repair(loft.shape, repair_history, polls);
++  follow(loft.roles, repair_history);
++
++  polls.before("BRepBuilderAPI_Copy");
++  TopoDS_Shape target = copy_elements(base).get();
++  rust::Vec<BooleanStepData> steps;
++  if (!groove_cut) {
++    // Construction (b) cuts the annulus first, one copy per offset.
++    const TopoDS_Shape ring = annulus_solid(spec, annulus, polls);
++    steps.push_back(boolean_step(BOPAlgo_CUT, target, translated(ring, offsets).shapes, polls));
++    target = steps[steps.size() - 1].result.shape->get();
++  }
++  const Copies copies = translated(loft.shape, offsets);
++  steps.push_back(
++      boolean_step(groove_cut ? BOPAlgo_CUT : BOPAlgo_FUSE, target, copies.shapes, polls));
++
++  // The roles of each copy's elements in the last boolean's tool.
++  const std::shared_ptr<Shape> tool = steps[steps.size() - 1].tool;
++  rust::Vec<CopyRoleData> roles;
++  for (std::size_t copy = 0; copy < copies.locations.size(); ++copy) {
++    for (const Role &role : loft.roles) {
++      const std::optional<ElementKind> kind =
++          role.element.IsNull() ? std::nullopt : element_kind(role.element.ShapeType());
++      const int index =
++          kind ? tool->map(*kind).FindIndex(role.element.Moved(copies.locations[copy])) : 0;
++      if (index > 0) {
++        roles.push_back(CopyRoleData{ThreadRoleData{*kind, static_cast<std::uint32_t>(index),
++                                                    role.part, role.piece, role.source},
++                                     static_cast<std::uint32_t>(copy)});
++      }
++    }
++  }
++  return ThreadEndsData{make_shape(loft.shape), loft_validity, std::move(roles), std::move(steps),
++                        recorder->data()};
++}
++
++rust::Vec<Vec3> edge_points(const Shape &shape, std::uint32_t edge, std::uint32_t count) {
++  const BRepAdaptor_Curve curve(TopoDS::Edge(element_at(shape, ElementKind::Edge, edge)));
++  const double first = curve.FirstParameter();
++  const double last = curve.LastParameter();
++  rust::Vec<Vec3> points;
++  for (std::uint32_t point = 0; point < count; ++point) {
++    const double parameter = count == 1 ? first : first + (last - first) * point / (count - 1);
++    points.push_back(to_vec3(curve.Value(parameter).XYZ()));
++  }
++  return points;
++}
++
++}  // namespace occt
++}  // namespace partsmith
+diff --git a/crates/partsmith-occt-sys/cpp/validity.cpp b/crates/partsmith-occt-sys/cpp/validity.cpp
+index fd88ff3..e182bb0 100644
+--- a/crates/partsmith-occt-sys/cpp/validity.cpp
++++ b/crates/partsmith-occt-sys/cpp/validity.cpp
+@@ -445,12 +445,6 @@ bool changed_part_valid(const TopoDS_Shape &shape, const CheckInputs &inputs) {
+   }
+ }
+ 
+-namespace {
+-
+-// Repairs an invalid result with ShapeFix_Shape on a copy (the result may share sub-shapes with
+-// the operation's inputs). When the whole repaired result is valid, and still holds a solid if
+-// `shape` held one, replaces `shape` with it, merges the repair into `history` and returns true.
+-// Otherwise leaves both as they were and returns false. `polls` polls before each step.
+ bool repair(TopoDS_Shape &shape, const Handle(BRepTools_History) &history, Polls &polls) {
+   initialize();
+   polls.before("BRepBuilderAPI_Copy");
+@@ -474,6 +468,8 @@ bool repair(TopoDS_Shape &shape, const Handle(BRepTools_History) &history, Polls
+   return true;
+ }
+ 
++namespace {
++
+ // The message of a result that stays invalid after repair.
+ std::string stays_invalid(const char *algorithm) {
+   return std::string(algorithm) + " produced a shape that stays invalid after ShapeFix_Shape";
+diff --git a/crates/partsmith-occt-sys/src/error.rs b/crates/partsmith-occt-sys/src/error.rs
+index 0b35a61..420df35 100644
+--- a/crates/partsmith-occt-sys/src/error.rs
++++ b/crates/partsmith-occt-sys/src/error.rs
+@@ -101,6 +101,10 @@ pub enum Operation {
+     ReadBrep,
+     /// [`crate::wait_for_interrupt`].
+     WaitForInterrupt,
++    /// [`crate::wrap_curves`].
++    WrapCurves,
++    /// [`crate::modeled_thread`].
++    Thread,
+ }
+ 
+ impl Operation {
+@@ -133,6 +137,8 @@ impl Operation {
+             Operation::WriteBrep => "write_brep",
+             Operation::ReadBrep => "read_brep",
+             Operation::WaitForInterrupt => "wait_for_interrupt",
++            Operation::WrapCurves => "wrap_curves",
++            Operation::Thread => "thread",
+         }
+     }
+ 
+@@ -177,6 +183,10 @@ impl Operation {
+             Operation::WaitForInterrupt => {
+                 "The test wait could not run; report it with the details."
+             }
++            Operation::WrapCurves => {
++                "The curves could not be mapped onto the surface; report it with the details."
++            }
++            Operation::Thread => "A coarser pitch or a shorter thread may work.",
+         }
+     }
+ 
+@@ -200,6 +210,7 @@ impl Operation {
+             Operation::Shell => Some("shell"),
+             Operation::Transform => Some("moved or copied body"),
+             Operation::Split => Some("split"),
++            Operation::Thread => Some("thread"),
+             Operation::Section
+             | Operation::Compound
+             | Operation::Measure
+@@ -209,7 +220,8 @@ impl Operation {
+             | Operation::ReadStep
+             | Operation::WriteBrep
+             | Operation::ReadBrep
+-            | Operation::WaitForInterrupt => None,
++            | Operation::WaitForInterrupt
++            | Operation::WrapCurves => None,
+         }
+     }
+ }
+diff --git a/crates/partsmith-occt-sys/src/ffi.rs b/crates/partsmith-occt-sys/src/ffi.rs
+index 1cb2283..f0c2b18 100644
+--- a/crates/partsmith-occt-sys/src/ffi.rs
++++ b/crates/partsmith-occt-sys/src/ffi.rs
+@@ -282,6 +282,170 @@ pub(crate) mod bridge {
+         warnings: Vec<String>,
+     }
+ 
++    /// A cylinder (`half_angle` 0) or a cone about the frame's normal, with `radius` at the
++    /// frame's origin: the surface of the parameter-plane map (kernel spec sections 8.2 and 8.3).
++    #[derive(Debug, Clone, Copy)]
++    struct WrapSurfaceData {
++        frame: Frame,
++        radius: f64,
++        half_angle: f64,
++    }
++
++    /// The kind of a curve of the parameter-plane map.
++    #[derive(Debug, Clone, Copy)]
++    enum WrapCurveType {
++        Segment,
++        Helix,
++    }
++
++    /// One curve of the parameter-plane map: a segment of the developed plane from `start` to
++    /// `end`, or a helix that starts at angle `phase` and `height` and rises `pitch` along the
++    /// axis per turn for `turns` turns.
++    #[derive(Debug, Clone, Copy)]
++    struct WrapCurveData {
++        kind: WrapCurveType,
++        start_x: f64,
++        start_y: f64,
++        end_x: f64,
++        end_y: f64,
++        phase: f64,
++        height: f64,
++        pitch: f64,
++        turns: f64,
++    }
++
++    /// A modeled thread's tooth.
++    #[derive(Debug, Clone, Copy)]
++    struct ThreadSpecData {
++        frame: Frame,
++        inner_radius: f64,
++        depth: f64,
++        half_angle: f64,
++        pitch: f64,
++        inner_width: f64,
++        outer_width: f64,
++        phase: f64,
++        start: f64,
++        turns: f64,
++        /// Whether its helices' lines run along decreasing angles.
++        decreasing: bool,
++        /// Whether its sides' frames have their y axis reversed, so their angles turn clockwise.
++        mirrored: bool,
++    }
++
++    /// What an element of a thread's construction is, in `ThreadPart` order.
++    #[derive(Debug, Clone, Copy)]
++    enum ThreadPart {
++        InnerFace,
++        OuterFace,
++        LowerFlank,
++        UpperFlank,
++        StartFace,
++        EndFace,
++        InnerLower,
++        InnerUpper,
++        OuterLower,
++        OuterUpper,
++        StartEdge,
++        EndEdge,
++        Ruling,
++        StartVertex,
++        EndVertex,
++        RulingVertex,
++    }
++
++    /// The OCCT history that named an element of a thread's construction, in `HistorySource`
++    /// order.
++    #[derive(Debug, Clone, Copy)]
++    enum HistorySource {
++        Section,
++        FirstShape,
++        LastShape,
++        GeneratedFace,
++        GeneratedFromVertex,
++    }
++
++    /// The role of one element of a thread's construction.
++    #[derive(Debug, Clone, Copy)]
++    struct ThreadRoleData {
++        kind: ElementKind,
++        index: u32,
++        part: ThreadPart,
++        piece: u32,
++        source: HistorySource,
++    }
++
++    /// Whether a shape was valid as built, valid after repair, or invalid.
++    #[derive(Debug, Clone, Copy)]
++    enum ValidityType {
++        AsBuilt,
++        AfterRepair,
++        Invalid,
++    }
++
++    /// The polls of one call, in milliseconds: from its start to the first, the longest gap
++    /// between two, from the last to its end, and the whole call.
++    #[derive(Debug, Clone, Copy)]
++    struct PollData {
++        count: u64,
++        first: f64,
++        longest: f64,
++        last: f64,
++        total: f64,
++    }
++
++    /// A thread fused to or cut from its base, with its construction and their checks.
++    struct ThreadData {
++        result: OpResultData,
++        thread: SharedPtr<Shape>,
++        roles: Vec<ThreadRoleData>,
++        thread_validity: ValidityType,
++        result_validity: ValidityType,
++        polls: PollData,
++    }
++
++    /// A boolean whose whole result was checked, with the check's outcome.
++    struct CheckedBooleanData {
++        result: OpResultData,
++        validity: ValidityType,
++    }
++
++    /// The annulus of the thread-ends spike's construction (b) about a thread's axis: between two
++    /// radii, from one height to another.
++    #[derive(Debug, Clone, Copy)]
++    struct AnnulusData {
++        inner_radius: f64,
++        outer_radius: f64,
++        bottom: f64,
++        top: f64,
++    }
++
++    /// The role of an element of one translated copy of a thread's construction.
++    #[derive(Debug, Clone, Copy)]
++    struct CopyRoleData {
++        role: ThreadRoleData,
++        copy: u32,
++    }
++
++    /// One boolean of the thread-ends spike: its result, its target and its tool, with the check
++    /// of its whole result. History inputs: [target, tool].
++    struct BooleanStepData {
++        result: OpResultData,
++        target: SharedPtr<Shape>,
++        tool: SharedPtr<Shape>,
++        validity: ValidityType,
++    }
++
++    /// A thread of the thread-ends spike: the groove or the tooth alone with its check, the roles
++    /// of its copies' elements in the last boolean's tool, each boolean and the call's polls.
++    struct ThreadEndsData {
++        loft: SharedPtr<Shape>,
++        loft_validity: ValidityType,
++        roles: Vec<CopyRoleData>,
++        steps: Vec<BooleanStepData>,
++        polls: PollData,
++    }
++
+     extern "Rust" {
+         /// The interrupt of a polling call. The shim's progress indicator asks it whether it is
+         /// requested and keeps it only for the call that received it (kernel spec section 3.13
+@@ -418,6 +582,32 @@ pub(crate) mod bridge {
+         ) -> Result<UniquePtr<CxxString>>;
+         fn read_step(bytes: &[u8], interrupt: &Interrupt) -> Result<StepImportData>;
+ 
++        fn wrap_curves(
++            surface: &WrapSurfaceData,
++            curves: &[WrapCurveData],
++        ) -> Result<SharedPtr<Shape>>;
++        fn modeled_thread(
++            base: &Shape,
++            spec: &ThreadSpecData,
++            external: bool,
++            interrupt: &Interrupt,
++        ) -> Result<ThreadData>;
++        fn checked_boolean(
++            target: &Shape,
++            tool: &Shape,
++            fuse: bool,
++            interrupt: &Interrupt,
++        ) -> Result<CheckedBooleanData>;
++        fn edge_points(shape: &Shape, edge: u32, count: u32) -> Result<Vec<Vec3>>;
++        fn thread_ends(
++            base: &Shape,
++            spec: &ThreadSpecData,
++            annulus: &AnnulusData,
++            groove_cut: bool,
++            offsets: &[Vec3],
++            interrupt: &Interrupt,
++        ) -> Result<ThreadEndsData>;
++
+         /// Polls `interrupt` about once per millisecond until it is requested or `limit`
+         /// milliseconds have passed (kernel spec section 3.13 item 8).
+         fn wait_for_interrupt(interrupt: &Interrupt, limit: f64) -> Result<()>;
+diff --git a/crates/partsmith-occt-sys/src/lib.rs b/crates/partsmith-occt-sys/src/lib.rs
+index 9435ed2..94b554d 100644
+--- a/crates/partsmith-occt-sys/src/lib.rs
++++ b/crates/partsmith-occt-sys/src/lib.rs
+@@ -13,6 +13,7 @@ mod exchange;
+ mod ffi;
+ mod history;
+ mod interrupt;
++mod parameter_plane;
+ mod primitives;
+ mod profiles;
+ mod shape;
+@@ -21,6 +22,8 @@ mod sweeps;
+ mod tessellation;
+ #[cfg(test)]
+ mod test_support;
++mod thread;
++mod thread_ends;
+ mod transforms;
+ mod values;
+ 
+@@ -34,6 +37,7 @@ pub use error::{KernelError, KernelErrorKind, Operation};
+ pub use exchange::{StepBody, StepImport, read_step, write_step};
+ pub use history::{ElementFate, History, InputHistory, OpResult, Origin};
+ pub use interrupt::{Interrupt, wait_for_interrupt};
++pub use parameter_plane::{Helix, HelixHand, WrapCurve, WrapSurface, wrap_curves};
+ pub use primitives::{
+     Primitive, PrimitiveFace, make_box, make_cone, make_cylinder, make_sphere, make_torus,
+ };
+@@ -43,6 +47,14 @@ pub use profiles::{
+ pub use shape::{Shape, ShapeKind, SubShape, SubShapeKind};
+ pub use sweeps::{SweepFace, SweepResult, extrude, revolve};
+ pub use tessellation::ElementDisplay;
++pub use thread::{
++    CheckedBoolean, CheckedOperation, HistorySource, PollRecord, ThreadKind, ThreadPart,
++    ThreadResult, ThreadRole, ThreadSpec, Validity, checked_boolean, edge_points, modeled_thread,
++};
++pub use thread_ends::{
++    Annulus, BooleanStep, CopyRole, LeftHandLayout, ThreadEndsConstruction, ThreadEndsResult,
++    thread_ends,
++};
+ pub use transforms::{PlaneSide, SectionFace, SplitResult, compound, section, split, transform};
+ pub use values::{Axis, Color, Plane, Point, Point2, Transform, Vector};
+ 
+diff --git a/crates/partsmith-occt-sys/src/parameter_plane.rs b/crates/partsmith-occt-sys/src/parameter_plane.rs
+new file mode 100644
+index 0000000..087b0fe
+--- /dev/null
++++ b/crates/partsmith-occt-sys/src/parameter_plane.rs
+@@ -0,0 +1,263 @@
++//! The parameter-plane map of a cylinder or a cone (kernel spec sections 8.2 and 8.3): points of
++//! the developed plane and helices become lines of the surface's parameter plane, and edges on
++//! the surface with exact curves on it. The helix-thread spike's thread and the wrap-emboss
++//! spike's emboss share this code path.
++
++use std::f64::consts::FRAC_PI_2;
++
++use crate::error::{KernelError, Operation, call};
++use crate::ffi::bridge as sys;
++use crate::shape::Shape;
++use crate::values::{Plane, Point2, check_finite, is_positive_length};
++
++/// A cylinder or a cone about the normal of its frame. Angles on it start at the frame's x axis
++/// and heights at its origin.
++#[derive(Debug, Clone, Copy, PartialEq)]
++pub enum WrapSurface {
++    /// A cylinder.
++    Cylinder {
++        /// The axis frame.
++        frame: Plane,
++        /// The radius.
++        radius: f64,
++    },
++    /// A cone whose radius grows by the tangent of `half_angle` per millimeter along the normal;
++    /// a negative angle narrows it.
++    Cone {
++        /// The axis frame.
++        frame: Plane,
++        /// The radius at the frame's origin.
++        radius: f64,
++        /// The angle between the cone's lines and its axis, in radians.
++        half_angle: f64,
++    },
++}
++
++/// A helix on a cylinder or a cone: from angle `phase` at `height` along the axis, it rises
++/// `pitch` along the axis per turn for `turns` turns. A positive pitch is right-handed.
++#[derive(Debug, Clone, Copy, PartialEq)]
++pub struct Helix {
++    /// The angle of its start from the frame's x axis, in radians.
++    pub phase: f64,
++    /// The height of its start along the axis.
++    pub height: f64,
++    /// Its rise along the axis per turn.
++    pub pitch: f64,
++    /// Its number of turns.
++    pub turns: f64,
++}
++
++/// Which way a helix turns as it rises along its surface's normal (kernel spec section 2.15).
++#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
++pub enum HelixHand {
++    /// Counterclockwise seen from the tip of the normal (a right-hand thread).
++    Right,
++    /// Clockwise seen from the tip of the normal (a left-hand thread).
++    Left,
++}
++
++/// A curve of the parameter-plane map.
++#[derive(Debug, Clone, Copy, PartialEq)]
++pub enum WrapCurve {
++    /// A straight segment of the developed plane: the plane tangent to the surface along its line
++    /// at angle 0, with x along the circle at height 0 and y along the line. It maps exactly onto
++    /// a cylinder only; the wrap-emboss spike adds the cone's approximation (section 8.3).
++    Segment {
++        /// Its start in the developed plane.
++        start: Point2,
++        /// Its end in the developed plane.
++        end: Point2,
++    },
++    /// A helix, a line of the parameter plane on both surfaces.
++    Helix(Helix),
++}
++
++const RADIUS_MESSAGE: &str = "A wrap surface needs a radius greater than 0 mm.";
++const HALF_ANGLE_MESSAGE: &str =
++    "A cone needs a half-angle between 0 and 90 degrees, other than 0, on either side.";
++const SEGMENT_ON_CONE_MESSAGE: &str =
++    "A segment of the developed plane maps exactly only onto a cylinder.";
++const SHORT_SEGMENT_MESSAGE: &str = "A segment needs a length greater than 0 mm.";
++const TURNS_MESSAGE: &str = "A helix needs more than 0 turns.";
++const APEX_MESSAGE: &str = "A helix on a cone must stay on one side of the cone's apex.";
++
++impl WrapSurface {
++    /// Checks the surface (section 3.1 items 4 to 6) and returns its bridge form.
++    pub(crate) fn to_ffi(self, operation: Operation) -> Result<sys::WrapSurfaceData, KernelError> {
++        let (frame, radius, half_angle) = match self {
++            WrapSurface::Cylinder { frame, radius } => (frame, radius, 0.0),
++            WrapSurface::Cone {
++                frame,
++                radius,
++                half_angle,
++            } => (frame, radius, half_angle),
++        };
++        check_finite(operation, &[radius, half_angle])?;
++        let frame = frame.frame(operation)?;
++        if !is_positive_length(radius) {
++            return Err(KernelError::invalid_input(operation, RADIUS_MESSAGE));
++        }
++        let is_cone = matches!(self, WrapSurface::Cone { .. });
++        if is_cone && !(half_angle != 0.0 && half_angle.abs() < FRAC_PI_2) {
++            return Err(KernelError::invalid_input(operation, HALF_ANGLE_MESSAGE));
++        }
++        Ok(sys::WrapSurfaceData {
++            frame: frame.to_ffi(),
++            radius,
++            half_angle,
++        })
++    }
++
++    /// The radius at `height` along the axis.
++    fn radius_at(surface: &sys::WrapSurfaceData, height: f64) -> f64 {
++        surface.radius + height * surface.half_angle.tan()
++    }
++}
++
++impl WrapCurve {
++    /// Checks the curve on `surface` and returns its bridge form.
++    fn to_ffi(
++        self,
++        operation: Operation,
++        surface: &sys::WrapSurfaceData,
++    ) -> Result<sys::WrapCurveData, KernelError> {
++        let mut data = sys::WrapCurveData {
++            kind: sys::WrapCurveType::Segment,
++            start_x: 0.0,
++            start_y: 0.0,
++            end_x: 0.0,
++            end_y: 0.0,
++            phase: 0.0,
++            height: 0.0,
++            pitch: 0.0,
++            turns: 0.0,
++        };
++        match self {
++            WrapCurve::Segment { start, end } => {
++                check_finite(operation, &[start.x, start.y, end.x, end.y])?;
++                if surface.half_angle != 0.0 {
++                    return Err(KernelError::invalid_input(
++                        operation,
++                        SEGMENT_ON_CONE_MESSAGE,
++                    ));
++                }
++                if !is_positive_length(start.distance(end)) {
++                    return Err(KernelError::invalid_input(operation, SHORT_SEGMENT_MESSAGE));
++                }
++                (data.start_x, data.start_y, data.end_x, data.end_y) =
++                    (start.x, start.y, end.x, end.y);
++            }
++            WrapCurve::Helix(helix) => {
++                check_helix(operation, surface, &helix)?;
++                data.kind = sys::WrapCurveType::Helix;
++                (data.phase, data.height, data.pitch, data.turns) =
++                    (helix.phase, helix.height, helix.pitch, helix.turns);
++            }
++        }
++        Ok(data)
++    }
++}
++
++/// Checks a helix on `surface`: finite, more than 0 turns, and on a cone where the radius stays
++/// above 0 from its start to its end.
++pub(crate) fn check_helix(
++    operation: Operation,
++    surface: &sys::WrapSurfaceData,
++    helix: &Helix,
++) -> Result<(), KernelError> {
++    check_finite(
++        operation,
++        &[helix.phase, helix.height, helix.pitch, helix.turns],
++    )?;
++    if helix.turns <= 0.0 {
++        return Err(KernelError::invalid_input(operation, TURNS_MESSAGE));
++    }
++    let end = helix.height + helix.pitch * helix.turns;
++    if [helix.height, end]
++        .iter()
++        .any(|height| !is_positive_length(WrapSurface::radius_at(surface, *height)))
++    {
++        return Err(KernelError::invalid_input(operation, APEX_MESSAGE));
++    }
++    Ok(())
++}
++
++/// Maps each curve onto the parameter plane of `surface` and returns a compound of one edge per
++/// curve, in order. Each edge has its line of the parameter plane as its curve on the surface,
++/// and a 3D curve that `BRepLib::BuildCurves3d` approximates within 1e-7 mm.
++pub fn wrap_curves(surface: &WrapSurface, curves: &[WrapCurve]) -> Result<Shape, KernelError> {
++    let operation = Operation::WrapCurves;
++    let surface = surface.to_ffi(operation)?;
++    let curves = curves
++        .iter()
++        .map(|curve| curve.to_ffi(operation, &surface))
++        .collect::<Result<Vec<_>, KernelError>>()?;
++    let shape = call(operation, || sys::wrap_curves(&surface, &curves))?;
++    Shape::from_ffi(operation, shape)
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use crate::KernelErrorKind;
++
++    fn cone(half_angle: f64) -> WrapSurface {
++        WrapSurface::Cone {
++            frame: Plane::XY,
++            radius: 10.0,
++            half_angle,
++        }
++    }
++
++    #[test]
++    fn a_cone_without_a_half_angle_is_refused() {
++        let error = wrap_curves(&cone(0.0), &[]).expect_err("no half-angle");
++
++        assert_eq!(error.message, HALF_ANGLE_MESSAGE);
++        assert_eq!(error.kind, KernelErrorKind::InvalidInput);
++    }
++
++    #[test]
++    fn a_segment_on_a_cone_is_refused() {
++        let segment = WrapCurve::Segment {
++            start: Point2 { x: 0.0, y: 0.0 },
++            end: Point2 { x: 1.0, y: 0.0 },
++        };
++
++        let error = wrap_curves(&cone(0.1), &[segment]).expect_err("a cone");
++
++        assert_eq!(error.message, SEGMENT_ON_CONE_MESSAGE);
++    }
++
++    #[test]
++    fn a_helix_through_the_apex_is_refused() {
++        let helix = WrapCurve::Helix(Helix {
++            phase: 0.0,
++            height: 0.0,
++            pitch: -20.0,
++            turns: 10.0,
++        });
++
++        let error = wrap_curves(&cone(0.1), &[helix]).expect_err("through the apex");
++
++        assert_eq!(error.message, APEX_MESSAGE);
++    }
++
++    #[test]
++    fn a_helix_without_turns_is_refused() {
++        let helix = WrapCurve::Helix(Helix {
++            phase: 0.0,
++            height: 0.0,
++            pitch: 1.0,
++            turns: 0.0,
++        });
++        let cylinder = WrapSurface::Cylinder {
++            frame: Plane::XY,
++            radius: 5.0,
++        };
++
++        let error = wrap_curves(&cylinder, &[helix]).expect_err("no turns");
++
++        assert_eq!(error.message, TURNS_MESSAGE);
++    }
++}
+diff --git a/crates/partsmith-occt-sys/src/thread.rs b/crates/partsmith-occt-sys/src/thread.rs
+new file mode 100644
+index 0000000..ca1d2a2
+--- /dev/null
++++ b/crates/partsmith-occt-sys/src/thread.rs
+@@ -0,0 +1,472 @@
++//! The modeled thread of the helix-thread spike (kernel spec section 8.2): a tooth between two
++//! coaxial cylinders or cones, lofted between helical wires and divided per turn (`lofted-divided`,
++//! ADR 0074), then fused to its base for an external thread or cut from it for an internal one. The result reports the
++//! construction's roles from OCCT's history, both validity checks and the call's polls.
++
++use std::time::Duration;
++
++use crate::error::{KernelError, Operation, call};
++use crate::ffi::bridge as sys;
++use crate::history::{History, OpResult, op_result_from_ffi};
++use crate::interrupt::Interrupt;
++use crate::parameter_plane::{Helix, HelixHand, WrapSurface, check_helix};
++use crate::shape::{Shape, SubShape, SubShapeKind};
++use crate::values::{Plane, Point, check_finite, is_positive_length};
++
++/// A thread's tooth: in each axial half-plane a trapezoid whose inner side, `inner_width` wide,
++/// lies on the inner cylinder or cone and whose outer side, `outer_width` wide and centered on
++/// it, lies `depth` further out. Its inner lower corner runs along a helix.
++#[derive(Debug, Clone, Copy, PartialEq)]
++pub struct ThreadSpec {
++    /// The axis frame: the axis along its normal, angle 0 along its x axis, height 0 at its
++    /// origin.
++    pub frame: Plane,
++    /// The radius of the inner side at height 0: the root of an external thread, the crest of an
++    /// internal one.
++    pub inner_radius: f64,
++    /// The radial distance from the inner side to the outer side.
++    pub depth: f64,
++    /// The half-angle of both cones, 0 for cylinders, in radians.
++    pub half_angle: f64,
++    /// The rise along the axis per turn.
++    pub pitch: f64,
++    /// The axial width of the inner side.
++    pub inner_width: f64,
++    /// The axial width of the outer side.
++    pub outer_width: f64,
++    /// The angle of the thread's start from the frame's x axis, in radians.
++    pub phase: f64,
++    /// The height of the inner lower corner at the start.
++    pub start: f64,
++    /// The number of turns.
++    pub turns: f64,
++    /// Which way its helices turn.
++    pub hand: HelixHand,
++}
++
++/// Which boolean joins the thread to its base.
++#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
++pub enum ThreadKind {
++    /// The tooth is fused to the base.
++    External,
++    /// The tooth is cut from the base.
++    Internal,
++}
++
++/// What an element of a thread's construction is.
++#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
++pub enum ThreadPart {
++    /// The face on the inner cylinder or cone.
++    InnerFace,
++    /// The face on the outer cylinder or cone.
++    OuterFace,
++    /// The flank from the inner lower to the outer lower helix.
++    LowerFlank,
++    /// The flank from the inner upper to the outer upper helix.
++    UpperFlank,
++    /// The face that closes the thread at its start.
++    StartFace,
++    /// The face that closes the thread at its end.
++    EndFace,
++    /// The helix of the inner lower corner.
++    InnerLower,
++    /// The helix of the inner upper corner.
++    InnerUpper,
++    /// The helix of the outer lower corner.
++    OuterLower,
++    /// The helix of the outer upper corner.
++    OuterUpper,
++    /// An edge of the start face.
++    StartEdge,
++    /// An edge of the end face.
++    EndEdge,
++    /// An edge across a flank between two pieces of its helices.
++    Ruling,
++    /// A corner at the start.
++    StartVertex,
++    /// A corner at the end.
++    EndVertex,
++    /// A vertex between two pieces of a helix.
++    RulingVertex,
++}
++
++/// The OCCT history that named an element of a thread's construction.
++#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
++pub enum HistorySource {
++    /// The edge or vertex of a section wire, in the result itself.
++    Section,
++    /// `FirstShape` of the builder, or a face of it.
++    FirstShape,
++    /// `LastShape` of the builder, or a face of it.
++    LastShape,
++    /// `BRepOffsetAPI_ThruSections::GeneratedFace` of a section edge.
++    GeneratedFace,
++    /// `Generated` of a section vertex.
++    GeneratedFromVertex,
++}
++
++/// The role of one element of a thread's construction.
++#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
++pub struct ThreadRole {
++    /// The element of the construction.
++    pub element: SubShape,
++    /// What it is.
++    pub part: ThreadPart,
++    /// The turn from the start that its piece covers, 0 for a whole helix or flank.
++    pub piece: u32,
++    /// The history that named it.
++    pub source: HistorySource,
++}
++
++/// How a shape passed the checks of `BRepCheck_Analyzer` (section 8.1 item 4).
++#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
++pub enum Validity {
++    /// Valid as built.
++    AsBuilt,
++    /// Valid after `ShapeFix_Shape`.
++    AfterRepair,
++    /// Invalid after `ShapeFix_Shape`.
++    Invalid,
++}
++
++/// The polls of one call with an interrupt that is never requested (section 8.1 item 4).
++#[derive(Debug, Clone, Copy, PartialEq)]
++pub struct PollRecord {
++    /// The number of `UserBreak` calls.
++    pub count: u64,
++    /// From the call's start to its first poll.
++    pub first: Duration,
++    /// The longest gap between two polls.
++    pub longest: Duration,
++    /// From the last poll to the call's end.
++    pub last: Duration,
++    /// The whole call in the shim.
++    pub total: Duration,
++}
++
++/// A modeled thread joined to its base.
++#[derive(Debug, Clone)]
++pub struct ThreadResult {
++    /// The base with the thread.
++    pub shape: Shape,
++    /// The history of the boolean. Inputs: [base, thread].
++    pub history: History,
++    /// The thread's construction alone.
++    pub thread: Shape,
++    /// The roles of the construction's elements, from its builder's history.
++    pub roles: Vec<ThreadRole>,
++    /// The check of the construction.
++    pub thread_validity: Validity,
++    /// The check of the whole result of the boolean.
++    pub result_validity: Validity,
++    /// The polls of the call.
++    pub polls: PollRecord,
++}
++
++/// A boolean of the spike's later steps, with the check of its whole result.
++#[derive(Debug, Clone)]
++pub struct CheckedBoolean {
++    /// The result with its history. Inputs: [target, tool].
++    pub result: OpResult,
++    /// The check of the whole result.
++    pub validity: Validity,
++}
++
++/// Which boolean a checked boolean runs.
++#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
++pub enum CheckedOperation {
++    /// The target with the tool.
++    Fuse,
++    /// The target without the tool.
++    Cut,
++}
++
++const SIZE_MESSAGE: &str = "A thread needs a radius, a depth and a pitch greater than 0 mm.";
++const WIDTH_MESSAGE: &str = "A thread's outer side must be narrower than its inner side, which must be narrower than its pitch.";
++const SIDE_MESSAGE: &str = "A thread's sides need widths greater than 0 mm.";
++const NO_SOLID_MESSAGE: &str = "A thread needs a base with a solid.";
++
++impl ThreadSpec {
++    /// Checks the spec (section 3.1 items 4 to 6) and returns its bridge form.
++    pub(crate) fn to_ffi(self, operation: Operation) -> Result<sys::ThreadSpecData, KernelError> {
++        check_finite(
++            operation,
++            &[
++                self.inner_radius,
++                self.depth,
++                self.half_angle,
++                self.pitch,
++                self.inner_width,
++                self.outer_width,
++                self.phase,
++                self.start,
++                self.turns,
++            ],
++        )?;
++        if ![self.inner_radius, self.depth, self.pitch]
++            .into_iter()
++            .all(is_positive_length)
++        {
++            return Err(KernelError::invalid_input(operation, SIZE_MESSAGE));
++        }
++        if !(is_positive_length(self.inner_width) && is_positive_length(self.outer_width)) {
++            return Err(KernelError::invalid_input(operation, SIDE_MESSAGE));
++        }
++        let surface = if self.half_angle == 0.0 {
++            WrapSurface::Cylinder {
++                frame: self.frame,
++                radius: self.inner_radius,
++            }
++        } else {
++            WrapSurface::Cone {
++                frame: self.frame,
++                radius: self.inner_radius,
++                half_angle: self.half_angle,
++            }
++        }
++        .to_ffi(operation)?;
++        let helix = Helix {
++            phase: self.phase,
++            height: self.start,
++            pitch: self.pitch,
++            turns: self.turns,
++        };
++        check_helix(operation, &surface, &helix)?;
++        Ok(sys::ThreadSpecData {
++            frame: surface.frame,
++            inner_radius: self.inner_radius,
++            depth: self.depth,
++            half_angle: self.half_angle,
++            pitch: self.pitch,
++            inner_width: self.inner_width,
++            outer_width: self.outer_width,
++            phase: self.phase,
++            start: self.start,
++            turns: self.turns,
++            decreasing: self.hand == HelixHand::Left,
++            mirrored: false,
++        })
++    }
++
++    /// Checks that the spec is a tooth as `modeled_thread` builds it: its outer side narrower
++    /// than its inner side, whose turns do not touch.
++    fn check_tooth_widths(&self, operation: Operation) -> Result<(), KernelError> {
++        if is_positive_length(self.inner_width - self.outer_width)
++            && is_positive_length(self.pitch - self.inner_width)
++        {
++            Ok(())
++        } else {
++            Err(KernelError::invalid_input(operation, WIDTH_MESSAGE))
++        }
++    }
++}
++
++impl Validity {
++    pub(crate) fn from_ffi(
++        operation: Operation,
++        validity: sys::ValidityType,
++    ) -> Result<Validity, KernelError> {
++        match validity {
++            sys::ValidityType::AsBuilt => Ok(Validity::AsBuilt),
++            sys::ValidityType::AfterRepair => Ok(Validity::AfterRepair),
++            sys::ValidityType::Invalid => Ok(Validity::Invalid),
++            _ => Err(KernelError::unknown_from_shim(
++                operation,
++                "validity",
++                validity.repr,
++            )),
++        }
++    }
++}
++
++impl ThreadRole {
++    pub(crate) fn from_ffi(
++        operation: Operation,
++        role: sys::ThreadRoleData,
++    ) -> Result<ThreadRole, KernelError> {
++        let part = match role.part {
++            sys::ThreadPart::InnerFace => ThreadPart::InnerFace,
++            sys::ThreadPart::OuterFace => ThreadPart::OuterFace,
++            sys::ThreadPart::LowerFlank => ThreadPart::LowerFlank,
++            sys::ThreadPart::UpperFlank => ThreadPart::UpperFlank,
++            sys::ThreadPart::StartFace => ThreadPart::StartFace,
++            sys::ThreadPart::EndFace => ThreadPart::EndFace,
++            sys::ThreadPart::InnerLower => ThreadPart::InnerLower,
++            sys::ThreadPart::InnerUpper => ThreadPart::InnerUpper,
++            sys::ThreadPart::OuterLower => ThreadPart::OuterLower,
++            sys::ThreadPart::OuterUpper => ThreadPart::OuterUpper,
++            sys::ThreadPart::StartEdge => ThreadPart::StartEdge,
++            sys::ThreadPart::EndEdge => ThreadPart::EndEdge,
++            sys::ThreadPart::Ruling => ThreadPart::Ruling,
++            sys::ThreadPart::StartVertex => ThreadPart::StartVertex,
++            sys::ThreadPart::EndVertex => ThreadPart::EndVertex,
++            sys::ThreadPart::RulingVertex => ThreadPart::RulingVertex,
++            _ => {
++                return Err(KernelError::unknown_from_shim(
++                    operation,
++                    "thread part",
++                    role.part.repr,
++                ));
++            }
++        };
++        let source = match role.source {
++            sys::HistorySource::Section => HistorySource::Section,
++            sys::HistorySource::FirstShape => HistorySource::FirstShape,
++            sys::HistorySource::LastShape => HistorySource::LastShape,
++            sys::HistorySource::GeneratedFace => HistorySource::GeneratedFace,
++            sys::HistorySource::GeneratedFromVertex => HistorySource::GeneratedFromVertex,
++            _ => {
++                return Err(KernelError::unknown_from_shim(
++                    operation,
++                    "history source",
++                    role.source.repr,
++                ));
++            }
++        };
++        Ok(ThreadRole {
++            element: SubShape {
++                kind: SubShapeKind::from_ffi(operation, role.kind)?,
++                index: role.index,
++            },
++            part,
++            piece: role.piece,
++            source,
++        })
++    }
++}
++
++impl PollRecord {
++    pub(crate) fn from_ffi(polls: sys::PollData) -> PollRecord {
++        let duration = |milliseconds: f64| Duration::from_secs_f64(milliseconds.max(0.0) / 1000.0);
++        PollRecord {
++            count: polls.count,
++            first: duration(polls.first),
++            longest: duration(polls.longest),
++            last: duration(polls.last),
++            total: duration(polls.total),
++        }
++    }
++}
++
++/// Builds the thread `spec` describes, checks it, and fuses it to `base`
++/// (`External`) or cuts it from it (`Internal`) with the settings of section 3.4.5, checking the
++/// whole result. A construction that stays invalid after repair fails with `InvalidResult`; a
++/// result that does reports `Validity::Invalid`.
++pub fn modeled_thread(
++    base: &Shape,
++    spec: &ThreadSpec,
++    kind: ThreadKind,
++    interrupt: &Interrupt,
++) -> Result<ThreadResult, KernelError> {
++    let operation = Operation::Thread;
++    let data = spec.to_ffi(operation)?;
++    spec.check_tooth_widths(operation)?;
++    if base.count(SubShapeKind::Solid) == 0 {
++        return Err(KernelError::invalid_input(operation, NO_SOLID_MESSAGE));
++    }
++    let external = kind == ThreadKind::External;
++    let data = call(operation, || {
++        sys::modeled_thread(base.inner(), &data, external, interrupt)
++    })?;
++    let result = op_result_from_ffi(operation, data.result)?;
++    Ok(ThreadResult {
++        shape: result.shape,
++        history: result.history,
++        thread: Shape::from_ffi(operation, data.thread)?,
++        roles: data
++            .roles
++            .into_iter()
++            .map(|role| ThreadRole::from_ffi(operation, role))
++            .collect::<Result<_, KernelError>>()?,
++        thread_validity: Validity::from_ffi(operation, data.thread_validity)?,
++        result_validity: Validity::from_ffi(operation, data.result_validity)?,
++        polls: PollRecord::from_ffi(data.polls),
++    })
++}
++
++/// Runs `operation` of `target` and `tool` as `fuse` or `cut` do, then checks the whole result
++/// and repairs it, reporting which (section 8.1 item 4).
++pub fn checked_boolean(
++    operation: CheckedOperation,
++    target: &Shape,
++    tool: &Shape,
++    interrupt: &Interrupt,
++) -> Result<CheckedBoolean, KernelError> {
++    let (facade_operation, fuse) = match operation {
++        CheckedOperation::Fuse => (Operation::Fuse, true),
++        CheckedOperation::Cut => (Operation::Cut, false),
++    };
++    if [target, tool]
++        .iter()
++        .any(|shape| shape.count(SubShapeKind::Solid) == 0)
++    {
++        return Err(KernelError::invalid_input(
++            facade_operation,
++            NO_SOLID_MESSAGE,
++        ));
++    }
++    let data = call(facade_operation, || {
++        sys::checked_boolean(target.inner(), tool.inner(), fuse, interrupt)
++    })?;
++    Ok(CheckedBoolean {
++        result: op_result_from_ffi(facade_operation, data.result)?,
++        validity: Validity::from_ffi(facade_operation, data.validity)?,
++    })
++}
++
++/// `count` points of edge `edge` of `shape`, equally spaced in its curve's parameter from its
++/// start to its end (1-based index).
++pub fn edge_points(shape: &Shape, edge: u32, count: u32) -> Result<Vec<Point>, KernelError> {
++    let operation = Operation::Query;
++    shape.check_index(operation, SubShapeKind::Edge, edge)?;
++    let points = call(operation, || sys::edge_points(shape.inner(), edge, count))?;
++    Ok(points.into_iter().map(Point::from_ffi).collect())
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use crate::KernelErrorKind;
++
++    fn spec() -> ThreadSpec {
++        ThreadSpec {
++            frame: Plane::XY,
++            inner_radius: 3.0,
++            depth: 0.7,
++            half_angle: 0.0,
++            pitch: 1.25,
++            inner_width: 0.9375,
++            outer_width: 0.15625,
++            phase: 0.0,
++            start: 0.3,
++            turns: 2.0,
++            hand: HelixHand::Right,
++        }
++    }
++
++    fn refusal(spec: &ThreadSpec) -> KernelError {
++        let base = Shape::empty();
++        modeled_thread(&base, spec, ThreadKind::External, &Interrupt::new())
++            .expect_err("the spec is refused")
++    }
++
++    #[test]
++    fn a_tooth_wider_than_its_pitch_is_refused() {
++        let wide = ThreadSpec {
++            inner_width: 1.3,
++            ..spec()
++        };
++
++        let error = refusal(&wide);
++
++        assert_eq!(error.message, WIDTH_MESSAGE);
++        assert_eq!(error.kind, KernelErrorKind::InvalidInput);
++    }
++
++    #[test]
++    fn a_base_without_a_solid_is_refused() {
++        let error = refusal(&spec());
++
++        assert_eq!(error.message, NO_SOLID_MESSAGE);
++    }
++}
+diff --git a/crates/partsmith-occt-sys/src/thread_ends.rs b/crates/partsmith-occt-sys/src/thread_ends.rs
+new file mode 100644
+index 0000000..f8e6c84
+--- /dev/null
++++ b/crates/partsmith-occt-sys/src/thread_ends.rs
+@@ -0,0 +1,287 @@
++//! The thread-ends spike (kernel spec section 8.9): a thread cut from a user's cylinder or from a
++//! tap-drill bore so that it runs out through the end faces, as (a) a groove, ADR 0074's lofted
++//! and divided solid cut from the base in one boolean, or (b) an annulus cut from the base and
++//! section 8.2's tooth fused to it. One tool can be translated to several points and joined in
++//! one call. The result reports each boolean with its target and tool, the roles of the groove's
++//! or the tooth's elements in each copy, the checks and the call's polls.
++
++use crate::error::{KernelError, Operation, call};
++use crate::ffi::bridge as sys;
++use crate::history::{OpResult, op_result_from_ffi};
++use crate::interrupt::Interrupt;
++use crate::shape::{Shape, SubShapeKind};
++use crate::thread::{PollRecord, ThreadRole, ThreadSpec, Validity};
++use crate::values::{Vector, check_finite, is_positive_length};
++
++/// An annulus about a thread's axis, in the frame of its spec: between two radii, from one
++/// height to another.
++#[derive(Debug, Clone, Copy, PartialEq)]
++pub struct Annulus {
++    /// The radius of its inner side.
++    pub inner_radius: f64,
++    /// The radius of its outer side.
++    pub outer_radius: f64,
++    /// The height of its lower end.
++    pub bottom: f64,
++    /// The height of its upper end.
++    pub top: f64,
++}
++
++/// How section 8.9 joins a thread to its base.
++#[derive(Debug, Clone, Copy, PartialEq)]
++pub enum ThreadEndsConstruction {
++    /// (a) The spec's solid is the groove, cut from the base in one boolean.
++    GrooveCut,
++    /// (b) The annulus is cut from the base, then the spec's solid, the tooth, is fused to it.
++    AnnulusTooth {
++        /// The annulus cut first.
++        annulus: Annulus,
++    },
++}
++
++/// How a left-hand thread's helices lie on its sides' parameter planes.
++#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
++pub enum LeftHandLayout {
++    /// Lines along decreasing angles (kernel spec section 3.4.14 item 2).
++    DecreasingAngle,
++    /// Lines along increasing angles of the sides' frames with their y axis reversed.
++    MirroredFrame,
++}
++
++/// The role of an element of one translated copy of the groove or the tooth.
++#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
++pub struct CopyRole {
++    /// The role, with the element's index in the last boolean's tool.
++    pub role: ThreadRole,
++    /// The copy, in the order of the offsets, from 0.
++    pub copy: u32,
++}
++
++/// One boolean of the spike, with the check of its whole result.
++#[derive(Debug, Clone)]
++pub struct BooleanStep {
++    /// The result with its history. Inputs: [target, tool].
++    pub result: OpResult,
++    /// The boolean's target: a copy of the base, or the result of the step before.
++    pub target: Shape,
++    /// The boolean's tool: a compound of one copy per offset.
++    pub tool: Shape,
++    /// The check of the whole result.
++    pub validity: Validity,
++}
++
++/// A thread of the spike.
++#[derive(Debug, Clone)]
++pub struct ThreadEndsResult {
++    /// The groove or the tooth alone, as the spec builds it.
++    pub loft: Shape,
++    /// The check of the groove or the tooth.
++    pub loft_validity: Validity,
++    /// The roles of each copy's elements in the last step's tool.
++    pub roles: Vec<CopyRole>,
++    /// The booleans in order: the groove's cut for (a), the annulus's cut and the tooth's fuse
++    /// for (b).
++    pub steps: Vec<BooleanStep>,
++    /// The polls of the call.
++    pub polls: PollRecord,
++}
++
++impl ThreadEndsResult {
++    /// The base with the thread: the last step's result.
++    pub fn shape(&self) -> &Shape {
++        &self.steps[self.steps.len() - 1].result.shape
++    }
++}
++
++const ANNULUS_MESSAGE: &str = "An annulus needs an inner radius greater than 0 mm, below its outer radius, and a bottom below its top.";
++const OFFSETS_MESSAGE: &str = "A thread needs at least one offset.";
++const NO_SOLID_MESSAGE: &str = "A thread needs a base with a solid.";
++
++impl Annulus {
++    /// Checks the annulus and returns its bridge form.
++    fn to_ffi(self, operation: Operation) -> Result<sys::AnnulusData, KernelError> {
++        check_finite(
++            operation,
++            &[self.inner_radius, self.outer_radius, self.bottom, self.top],
++        )?;
++        if !(is_positive_length(self.inner_radius)
++            && is_positive_length(self.outer_radius - self.inner_radius)
++            && is_positive_length(self.top - self.bottom))
++        {
++            return Err(KernelError::invalid_input(operation, ANNULUS_MESSAGE));
++        }
++        Ok(sys::AnnulusData {
++            inner_radius: self.inner_radius,
++            outer_radius: self.outer_radius,
++            bottom: self.bottom,
++            top: self.top,
++        })
++    }
++}
++
++impl BooleanStep {
++    fn from_ffi(operation: Operation, step: sys::BooleanStepData) -> Result<Self, KernelError> {
++        Ok(BooleanStep {
++            result: op_result_from_ffi(operation, step.result)?,
++            target: Shape::from_ffi(operation, step.target)?,
++            tool: Shape::from_ffi(operation, step.tool)?,
++            validity: Validity::from_ffi(operation, step.validity)?,
++        })
++    }
++}
++
++/// Builds the groove or the tooth `spec` describes, with widths in any order and a left hand laid
++/// out by `layout`, and joins one copy of it per offset to `base` by `construction`, checking
++/// every result and repairing it when it is invalid. Each boolean runs with the settings of
++/// section 3.4.5, all copies in one call.
++pub fn thread_ends(
++    base: &Shape,
++    spec: &ThreadSpec,
++    construction: ThreadEndsConstruction,
++    layout: LeftHandLayout,
++    offsets: &[Vector],
++    interrupt: &Interrupt,
++) -> Result<ThreadEndsResult, KernelError> {
++    let operation = Operation::Thread;
++    let mut data = spec.to_ffi(operation)?;
++    if data.decreasing && layout == LeftHandLayout::MirroredFrame {
++        data.decreasing = false;
++        data.mirrored = true;
++    }
++    let (annulus, groove_cut) = match construction {
++        ThreadEndsConstruction::GrooveCut => (
++            sys::AnnulusData {
++                inner_radius: 0.0,
++                outer_radius: 0.0,
++                bottom: 0.0,
++                top: 0.0,
++            },
++            true,
++        ),
++        ThreadEndsConstruction::AnnulusTooth { annulus } => (annulus.to_ffi(operation)?, false),
++    };
++    if offsets.is_empty() {
++        return Err(KernelError::invalid_input(operation, OFFSETS_MESSAGE));
++    }
++    let offsets: Vec<sys::Vec3> = offsets
++        .iter()
++        .map(|offset| {
++            check_finite(operation, &[offset.x, offset.y, offset.z])?;
++            Ok(sys::Vec3 {
++                x: offset.x,
++                y: offset.y,
++                z: offset.z,
++            })
++        })
++        .collect::<Result<_, KernelError>>()?;
++    if base.count(SubShapeKind::Solid) == 0 {
++        return Err(KernelError::invalid_input(operation, NO_SOLID_MESSAGE));
++    }
++    let data = call(operation, || {
++        sys::thread_ends(
++            base.inner(),
++            &data,
++            &annulus,
++            groove_cut,
++            &offsets,
++            interrupt,
++        )
++    })?;
++    Ok(ThreadEndsResult {
++        loft: Shape::from_ffi(operation, data.loft)?,
++        loft_validity: Validity::from_ffi(operation, data.loft_validity)?,
++        roles: data
++            .roles
++            .into_iter()
++            .map(|role| {
++                Ok(CopyRole {
++                    role: ThreadRole::from_ffi(operation, role.role)?,
++                    copy: role.copy,
++                })
++            })
++            .collect::<Result<_, KernelError>>()?,
++        steps: data
++            .steps
++            .into_iter()
++            .map(|step| BooleanStep::from_ffi(operation, step))
++            .collect::<Result<_, KernelError>>()?,
++        polls: PollRecord::from_ffi(data.polls),
++    })
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use crate::KernelErrorKind;
++    use crate::parameter_plane::HelixHand;
++    use crate::values::Plane;
++
++    fn groove() -> ThreadSpec {
++        ThreadSpec {
++            frame: Plane::XY,
++            inner_radius: 3.0,
++            depth: 1.0,
++            half_angle: 0.0,
++            pitch: 1.25,
++            inner_width: 0.3,
++            outer_width: 1.3,
++            phase: 0.0,
++            start: 0.0,
++            turns: 2.0,
++            hand: HelixHand::Right,
++        }
++    }
++
++    #[test]
++    fn an_annulus_without_thickness_is_refused() {
++        let annulus = Annulus {
++            inner_radius: 4.0,
++            outer_radius: 4.0,
++            bottom: 0.0,
++            top: 1.0,
++        };
++
++        let error = thread_ends(
++            &Shape::empty(),
++            &groove(),
++            ThreadEndsConstruction::AnnulusTooth { annulus },
++            LeftHandLayout::DecreasingAngle,
++            &[Vector::new(0.0, 0.0, 0.0)],
++            &Interrupt::new(),
++        )
++        .expect_err("the annulus is refused");
++
++        assert_eq!(error.message, ANNULUS_MESSAGE);
++        assert_eq!(error.kind, KernelErrorKind::InvalidInput);
++    }
++
++    #[test]
++    fn a_thread_without_offsets_is_refused() {
++        let error = thread_ends(
++            &Shape::empty(),
++            &groove(),
++            ThreadEndsConstruction::GrooveCut,
++            LeftHandLayout::DecreasingAngle,
++            &[],
++            &Interrupt::new(),
++        )
++        .expect_err("no offset is refused");
++
++        assert_eq!(error.message, OFFSETS_MESSAGE);
++    }
++
++    #[test]
++    fn a_base_without_a_solid_is_refused() {
++        let error = thread_ends(
++            &Shape::empty(),
++            &groove(),
++            ThreadEndsConstruction::GrooveCut,
++            LeftHandLayout::DecreasingAngle,
++            &[Vector::new(0.0, 0.0, 0.0)],
++            &Interrupt::new(),
++        )
++        .expect_err("the empty base is refused");
++
++        assert_eq!(error.message, NO_SOLID_MESSAGE);
++    }
++}
+diff --git a/crates/partsmith-occt-sys/tests/integration.rs b/crates/partsmith-occt-sys/tests/integration.rs
+index fd98155..aaab428 100644
+--- a/crates/partsmith-occt-sys/tests/integration.rs
++++ b/crates/partsmith-occt-sys/tests/integration.rs
+@@ -12,5 +12,7 @@ mod interrupts;
+ mod primitives_and_queries;
+ mod profiles_and_sweeps;
+ mod tessellation;
++mod thread_ends;
++mod thread_ends_inputs;
+ mod transforms_and_split;
+ mod values;
+diff --git a/crates/partsmith-occt-sys/tests/thread_ends.rs b/crates/partsmith-occt-sys/tests/thread_ends.rs
+new file mode 100644
+index 0000000..c250880
+--- /dev/null
++++ b/crates/partsmith-occt-sys/tests/thread_ends.rs
+@@ -0,0 +1,854 @@
++//! The thread-ends spike (kernel spec section 8.9): constructions (a) and (b) on every input,
++//! measured as section 8.1 item 4 asks. Each test prints its measurements, with one canonical
++//! `parity` line per shape that the native and WebAssembly runs compare (ADR 0042), and pins the
++//! outcome the spike recorded for each construction.
++
++use std::collections::BTreeMap;
++use std::f64::consts::TAU;
++
++use partsmith_mesh::{TessellationTolerance, WELD_TOLERANCE};
++use partsmith_occt_sys::{
++    BooleanStep, CheckedBoolean, CheckedOperation, GeometryKind, History, HistorySource, Interrupt,
++    KernelError, LeftHandLayout, Origin, Point, Shape, SubShapeKind, ThreadEndsResult, ThreadKind,
++    ThreadPart, ThreadSpec, Validity, Vector, checked_boolean, common, edge_points,
++};
++
++use crate::common::assert_closed;
++use crate::thread_ends_inputs::{Construction, Input, Opening, tooth_crest_radius, variant_name};
++
++/// The tolerance of tests 137 and 138: 0.05 mm and 5 degrees.
++const FINE: TessellationTolerance = TessellationTolerance {
++    chord_deviation: 0.05,
++    angular_deviation: 0.087_266_462_599_716_48,
++};
++
++/// The points sampled along each crest and root edge.
++const SAMPLES: u32 = 20;
++
++/// The exactness tolerance of section 8.9's Checks.
++const HELIX_TOLERANCE: f64 = 1e-6;
++
++/// The relative tolerance of the volume check of both arguments.
++const VOLUME_TOLERANCE: f64 = 1e-6;
++
++/// The canonical summary of a shape that the native and WebAssembly runs compare.
++fn parity_line(key: &str, stage: &str, shape: &Shape) -> String {
++    let volume = shape.volume().expect("the shape is measured");
++    let area = shape.area().expect("the shape is measured");
++    let Ok(bounds) = shape.bounding_box() else {
++        return format!("parity {key} {stage}: empty");
++    };
++    format!(
++        "parity {key} {stage}: faces={} edges={} vertices={} volume={volume:?} area={area:?} min={:?} max={:?}",
++        shape.count(SubShapeKind::Face),
++        shape.count(SubShapeKind::Edge),
++        shape.count(SubShapeKind::Vertex),
++        bounds.min,
++        bounds.max
++    )
++}
++
++/// The undirected edges of the welded mesh that are not used by exactly two triangles, or the
++/// tessellation's error.
++fn open_mesh_edges(shape: &Shape) -> Result<usize, String> {
++    let mesh = shape
++        .tessellate(&FINE, &Interrupt::new())
++        .map_err(|error| error.detail())?;
++    let welded = mesh
++        .weld(WELD_TOLERANCE)
++        .expect("WELD_TOLERANCE is a valid weld tolerance")
++        .mesh;
++    let triangles: Vec<[usize; 3]> = welded
++        .triangles()
++        .iter()
++        .map(|corners| corners.map(|vertex| vertex as usize))
++        .collect();
++    let mut uses: BTreeMap<(usize, usize), usize> = BTreeMap::new();
++    for [first, second, third] in &triangles {
++        for (start, end) in [(*first, *second), (*second, *third), (*third, *first)] {
++            *uses.entry((start.min(end), start.max(end))).or_insert(0) += 1;
++        }
++    }
++    let open = uses.values().filter(|count| **count != 2).count();
++    if open == 0 {
++        assert_closed(&triangles);
++    }
++    Ok(open)
++}
++
++/// The record of a failed call.
++fn failure(error: &KernelError) -> String {
++    format!("{:?} {}", error.kind, error.detail())
++}
++
++/// A corner of the groove's or the tooth's trapezoid, whose helix an edge follows.
++#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
++enum Corner {
++    InnerLower,
++    InnerUpper,
++    OuterLower,
++    OuterUpper,
++}
++
++impl Corner {
++    /// The corner of a helix part of the construction.
++    fn of_part(part: ThreadPart) -> Option<Corner> {
++        match part {
++            ThreadPart::InnerLower => Some(Corner::InnerLower),
++            ThreadPart::InnerUpper => Some(Corner::InnerUpper),
++            ThreadPart::OuterLower => Some(Corner::OuterLower),
++            ThreadPart::OuterUpper => Some(Corner::OuterUpper),
++            _ => None,
++        }
++    }
++
++    /// Whether the corner lies on the spec's outer side.
++    fn is_outer(self) -> bool {
++        matches!(self, Corner::OuterLower | Corner::OuterUpper)
++    }
++
++    /// The corner's radius and its axial offset from the inner lower corner.
++    fn placement(self, spec: &ThreadSpec) -> (f64, f64) {
++        let outer_lower = (spec.inner_width - spec.outer_width) / 2.0;
++        match self {
++            Corner::InnerLower => (spec.inner_radius, 0.0),
++            Corner::InnerUpper => (spec.inner_radius, spec.inner_width),
++            Corner::OuterLower => (spec.inner_radius + spec.depth, outer_lower),
++            Corner::OuterUpper => (
++                spec.inner_radius + spec.depth,
++                outer_lower + spec.outer_width,
++            ),
++        }
++    }
++}
++
++/// The distance of `point` from the exact helix of a corner, about the axis moved by `offset`:
++/// the helix's point at the point's own angle, the turn picked from its height. This is at least
++/// the distance to the nearest point of the helix.
++fn helix_deviation(
++    spec: &ThreadSpec,
++    turning: f64,
++    corner: Corner,
++    offset: Vector,
++    point: Point,
++) -> f64 {
++    let (radius, axial) = corner.placement(spec);
++    let base = spec.start + axial;
++    let local = Point::new(point.x - offset.x, point.y - offset.y, point.z - offset.z);
++    let estimate = spec.phase + turning * TAU * (local.z - base) / spec.pitch;
++    let angle = local.y.atan2(local.x);
++    let angle = angle + TAU * ((estimate - angle) / TAU).round();
++    let height = base + turning * spec.pitch * (angle - spec.phase) / TAU;
++    let exact = Point::new(radius * angle.cos(), radius * angle.sin(), height);
++    local.distance(exact)
++}
++
++/// The edges of a step's result that are images of the tool's helix edges, with the corner and
++/// the copy of each.
++fn helix_images(result: &ThreadEndsResult, step: &BooleanStep) -> Vec<(u32, Corner, u32)> {
++    let tool_edges = &step.result.history.inputs[1].edges;
++    let mut images = Vec::new();
++    for copy_role in &result.roles {
++        let role = copy_role.role;
++        let Some(corner) = Corner::of_part(role.part) else {
++            continue;
++        };
++        if role.element.kind != SubShapeKind::Edge {
++            continue;
++        }
++        for edge in &tool_edges[role.element.index as usize - 1].modified {
++            images.push((*edge, corner, copy_role.copy));
++        }
++    }
++    images.sort();
++    images.dedup();
++    images
++}
++
++/// The crest and root edges' count and largest deviation from their exact helices.
++#[derive(Debug, Clone, Copy, Default, PartialEq)]
++struct HelixCheck {
++    edges: usize,
++    deviation: f64,
++}
++
++impl HelixCheck {
++    fn passes(self) -> bool {
++        self.edges > 0 && self.deviation <= HELIX_TOLERANCE
++    }
++}
++
++/// Which side of the spec is the crest: the base's surface for (a), section 8.2's crest for (b).
++fn crest_is_outer(input: &Input) -> bool {
++    input.kind == ThreadKind::External
++}
++
++/// The wires of a face as loops of edges, from the edges that share vertices.
++fn face_loops(shape: &Shape, face: u32) -> Vec<Vec<u32>> {
++    let topology = shape.topology().expect("the topology is read");
++    let edges = &topology.faces[face as usize - 1].edges;
++    let mut loops: Vec<(Vec<u32>, Vec<u32>)> = Vec::new();
++    for edge in edges {
++        let vertices = topology.edges[*edge as usize - 1].vertices.clone();
++        let touching: Vec<usize> = loops
++            .iter()
++            .enumerate()
++            .filter(|(_, (_, loop_vertices))| {
++                vertices.iter().any(|vertex| loop_vertices.contains(vertex))
++            })
++            .map(|(position, _)| position)
++            .collect();
++        let mut merged = (vec![*edge], vertices);
++        for position in touching.into_iter().rev() {
++            let (loop_edges, loop_vertices) = loops.remove(position);
++            merged.0.extend(loop_edges);
++            merged.1.extend(loop_vertices);
++        }
++        loops.push(merged);
++    }
++    loops.into_iter().map(|(edges, _)| edges).collect()
++}
++
++/// The planar faces of a shape at `height` with a normal along the axis.
++fn faces_at(shape: &Shape, height: f64) -> Vec<u32> {
++    shape
++        .elements(SubShapeKind::Face)
++        .expect("the faces are read")
++        .iter()
++        .enumerate()
++        .filter(|(_, face)| {
++            face.kind == GeometryKind::Plane
++                && face
++                    .direction
++                    .is_some_and(|normal| normal.z.abs() > 1.0 - 1e-9)
++                && (face.centroid.z - height).abs() < 1e-6
++        })
++        .map(|(position, _)| position as u32 + 1)
++        .collect()
++}
++
++/// The largest distance of a loop's vertices from the axis moved by `offset`.
++fn loop_reach(shape: &Shape, edges: &[u32], offset: Vector) -> f64 {
++    let topology = shape.topology().expect("the topology is read");
++    let vertices = shape
++        .elements(SubShapeKind::Vertex)
++        .expect("the vertices are read");
++    edges
++        .iter()
++        .flat_map(|edge| topology.edges[*edge as usize - 1].vertices.iter())
++        .map(|vertex| {
++            let point = vertices[*vertex as usize - 1].centroid;
++            (point.x - offset.x).hypot(point.y - offset.y)
++        })
++        .fold(0.0, f64::max)
++}
++
++/// Section 8.9's opening check of one face and one thread: whether the wire the thread runs out
++/// through (the face's outer wire for an external thread, the inner wire about the thread's axis
++/// for an internal one) has an edge that is not a circle. None when no such face or wire exists.
++fn opens(input: &Input, shape: &Shape, opening: Opening, offset: Vector) -> Option<bool> {
++    let edges = shape
++        .elements(SubShapeKind::Edge)
++        .expect("the edges are read");
++    let reach = input.surface_radius.max(input.root_radius()) + 0.5;
++    let mut found = None;
++    for face in faces_at(shape, opening.height) {
++        let loops = face_loops(shape, face);
++        let reaches: Vec<f64> = loops
++            .iter()
++            .map(|edges| loop_reach(shape, edges, offset))
++            .collect();
++        let outermost = reaches.iter().copied().fold(0.0, f64::max);
++        for (edges_of_loop, loop_reach) in loops.iter().zip(&reaches) {
++            let wanted = if opening.outer {
++                *loop_reach == outermost && *loop_reach <= reach
++            } else {
++                *loop_reach < outermost && *loop_reach <= reach
++            };
++            if wanted {
++                let open = edges_of_loop
++                    .iter()
++                    .any(|edge| edges[*edge as usize - 1].kind != GeometryKind::Circle);
++                found = Some(found.unwrap_or(false) || open);
++            }
++        }
++    }
++    found
++}
++
++/// Whether an edge that is not a circle lies within the thread's reach of the axis moved by
++/// `offset` in a planar face at `height`: the thread has cut that face. None without such a face.
++fn reached(input: &Input, shape: &Shape, height: f64, offset: Vector) -> Option<bool> {
++    let topology = shape.topology().expect("the topology is read");
++    let edges = shape
++        .elements(SubShapeKind::Edge)
++        .expect("the edges are read");
++    let reach = input.surface_radius.max(input.root_radius()) + 0.5;
++    let faces = faces_at(shape, height);
++    if faces.is_empty() {
++        return None;
++    }
++    Some(faces.iter().any(|face| {
++        topology.faces[*face as usize - 1].edges.iter().any(|edge| {
++            loop_reach(shape, &[*edge], offset) <= reach
++                && edges[*edge as usize - 1].kind != GeometryKind::Circle
++        })
++    }))
++}
++
++/// The faces, edges and vertices of a shape whose centroids lie within `radius` of the axis moved
++/// by `offset`.
++fn counts_near(shape: &Shape, offset: Vector, radius: f64) -> [usize; 3] {
++    [SubShapeKind::Face, SubShapeKind::Edge, SubShapeKind::Vertex].map(|kind| {
++        shape
++            .elements(kind)
++            .expect("the elements are read")
++            .iter()
++            .filter(|element| {
++                (element.centroid.x - offset.x).hypot(element.centroid.y - offset.y) <= radius
++            })
++            .count()
++    })
++}
++
++/// The both-arguments check of one step: the result's volume against the target's less, for a
++/// cut, or plus the tool's less, for a fuse, the volume of `common` of the two, and the faces of
++/// each argument in the result.
++#[derive(Debug, Clone, Copy, PartialEq)]
++struct BothArguments {
++    expected: f64,
++    actual: f64,
++    target_faces: usize,
++    tool_faces: usize,
++}
++
++impl BothArguments {
++    fn of(step: &BooleanStep, fuse: bool) -> Result<BothArguments, String> {
++        let volume = |shape: &Shape| shape.volume().map_err(|error| failure(&error));
++        let common = common(
++            &step.target,
++            std::slice::from_ref(&step.tool),
++            &Interrupt::new(),
++        )
++        .map_err(|error| failure(&error))?;
++        let shared = volume(&common.shape)?;
++        let expected = if fuse {
++            volume(&step.target)? + volume(&step.tool)? - shared
++        } else {
++            volume(&step.target)? - shared
++        };
++        let kept = |input: usize| {
++            step.result.history.inputs[input]
++                .faces
++                .iter()
++                .filter(|fate| !fate.is_deleted())
++                .count()
++        };
++        Ok(BothArguments {
++            expected,
++            actual: volume(&step.result.shape)?,
++            target_faces: kept(0),
++            tool_faces: kept(1),
++        })
++    }
++
++    fn gap(self) -> f64 {
++        (self.actual - self.expected).abs() / self.expected.abs()
++    }
++
++    fn passes(self) -> bool {
++        self.gap() <= VOLUME_TOLERANCE && self.target_faces > 0 && self.tool_faces > 0
++    }
++}
++
++/// A later boolean: its check, or its failure, and its mesh.
++#[derive(Debug, Clone)]
++struct Later {
++    validity: Result<Validity, String>,
++    open: Option<Result<usize, String>>,
++}
++
++impl Later {
++    fn passes(&self) -> bool {
++        self.validity == Ok(Validity::AsBuilt) && matches!(self.open, Some(Ok(0)))
++    }
++}
++
++/// Prints one measurement as soon as it is taken, so a run that a crash ends keeps them.
++fn say(line: String) {
++    println!("{line}");
++}
++
++/// The roles of the last step's tool elements, by element.
++type Roles = BTreeMap<(SubShapeKind, u32), Vec<(ThreadPart, HistorySource)>>;
++
++/// The origin labels of every element of the last step's result, tallied by kind, from the steps'
++/// `Modified` and `Generated` histories and the tool's roles. A label reads from the input to the
++/// result: the base, the annulus or the tool's role with its history source, then the history of
++/// each step that named it. An element no history names is "no history".
++fn history_tally(result: &ThreadEndsResult) -> BTreeMap<String, usize> {
++    let roles: Roles = {
++        let mut roles: Roles = BTreeMap::new();
++        for copy_role in &result.roles {
++            let role = copy_role.role;
++            roles
++                .entry((role.element.kind, role.element.index))
++                .or_default()
++                .push((role.part, role.source));
++        }
++        roles
++    };
++    let last = result.steps.len() - 1;
++    let mut tally = BTreeMap::new();
++    let shape = result.shape();
++    for kind in [SubShapeKind::Face, SubShapeKind::Edge, SubShapeKind::Vertex] {
++        for index in 1..=shape.count(kind) {
++            let mut labels = labels_of(result, last, &roles, kind, index);
++            labels.sort();
++            labels.dedup();
++            let label = if labels.is_empty() {
++                "no history".to_owned()
++            } else {
++                labels.join(" + ")
++            };
++            *tally.entry(format!("{kind:?} {label}")).or_insert(0) += 1;
++        }
++    }
++    tally
++}
++
++/// The labels of element `index` of step `step`'s result: the labels of each input element whose
++/// `Modified` or `Generated` list holds it, each followed by that history's name.
++fn labels_of(
++    result: &ThreadEndsResult,
++    step: usize,
++    roles: &Roles,
++    kind: SubShapeKind,
++    index: u32,
++) -> Vec<String> {
++    let history: &History = &result.steps[step].result.history;
++    let mut labels = Vec::new();
++    for (name, origins) in [
++        ("Modified", history.modified_from(kind, index)),
++        ("Generated", history.generated_from(kind, index)),
++    ] {
++        for origin in origins {
++            labels.extend(
++                input_labels(result, step, roles, origin)
++                    .into_iter()
++                    .map(|label| format!("{label}, {name}")),
++            );
++        }
++    }
++    labels
++}
++
++/// The labels of an input element of step `step`: the base's element at the first step, the
++/// labels of the step before's result for a later step's target, the annulus's element for the
++/// first step of (b), and the role of the last step's tool element.
++fn input_labels(
++    result: &ThreadEndsResult,
++    step: usize,
++    roles: &Roles,
++    origin: Origin,
++) -> Vec<String> {
++    let element = origin.element;
++    let last = step == result.steps.len() - 1;
++    match (origin.input, step) {
++        (0, 0) => vec![format!("base {:?}", element.kind)],
++        (0, _) => labels_of(result, step - 1, roles, element.kind, element.index),
++        (_, _) if last => match roles.get(&(element.kind, element.index)) {
++            Some(parts) => parts
++                .iter()
++                .map(|(part, source)| format!("{part:?} by {source:?}"))
++                .collect(),
++            None => vec![format!("tool {:?} without a role", element.kind)],
++        },
++        _ => vec![format!("annulus {:?}", element.kind)],
++    }
++}
++
++/// Measures one construction on one input, printing each measurement, and returns the criteria
++/// it fails.
++fn measure(input: &Input, construction: Construction, layout: LeftHandLayout) -> Vec<String> {
++    let key = format!("{} {}", input.name, variant_name(construction, layout));
++    let mut failures = Vec::new();
++    let (spec, _) = input.spec(construction);
++    let widest = spec.inner_width.max(spec.outer_width);
++    say(format!(
++        "{key}: widest side {widest:?}, pitch {:?}: the turns overlap by {:?}",
++        spec.pitch,
++        (widest - spec.pitch).max(0.0)
++    ));
++    let result = match input.build(construction, layout) {
++        Ok(result) => result,
++        Err(error) => {
++            let failure = failure(&error);
++            say(format!("{key}: failed: {failure}"));
++            say(format!("parity {key} result: failed"));
++            loft_alone(input, construction, layout, &key);
++            return vec![format!("the construction failed: {failure}")];
++        }
++    };
++    let shape = result.shape();
++    say(format!(
++        "{key}: spec inner radius {:?} depth {:?} inner width {:?} outer width {:?} start {:?} turns {:?} phase {:?}",
++        spec.inner_radius,
++        spec.depth,
++        spec.inner_width,
++        spec.outer_width,
++        spec.start,
++        spec.turns,
++        spec.phase
++    ));
++    say(parity_line(&key, "loft", &result.loft));
++    say(parity_line(&key, "result", shape));
++
++    // Validity.
++    say(format!("{key}: loft validity {:?}", result.loft_validity));
++    if result.loft_validity != Validity::AsBuilt {
++        failures.push(format!("the loft is {:?}", result.loft_validity));
++    }
++    for (position, step) in result.steps.iter().enumerate() {
++        say(parity_line(
++            &key,
++            &format!("step {position}"),
++            &step.result.shape,
++        ));
++        say(format!(
++            "{key}: step {position} validity {:?}, solids {}",
++            step.validity,
++            step.result.shape.count(SubShapeKind::Solid)
++        ));
++        if step.validity != Validity::AsBuilt {
++            failures.push(format!("step {position} is {:?}", step.validity));
++        }
++    }
++
++    // Closed meshes.
++    for (stage, shape) in [("loft", &result.loft), ("result", shape)] {
++        let open = open_mesh_edges(shape);
++        say(format!("{key}: {stage} open mesh edges {open:?}"));
++        if open != Ok(0) {
++            failures.push(format!("the {stage}'s mesh is not closed: {open:?}"));
++        }
++    }
++
++    // Both arguments, each step.
++    for (position, step) in result.steps.iter().enumerate() {
++        let fuse = construction == Construction::AnnulusTooth && position == 1;
++        match BothArguments::of(step, fuse) {
++            Ok(check) => {
++                say(format!(
++                    "{key}: step {position} both arguments: volume {:?} expected {:?} gap {:.3e}, target faces kept {}, tool faces kept {}",
++                    check.actual,
++                    check.expected,
++                    check.gap(),
++                    check.target_faces,
++                    check.tool_faces
++                ));
++                if !check.passes() {
++                    failures.push(format!(
++                        "step {position} lost an argument: gap {:.3e}, target faces {}, tool faces {}",
++                        check.gap(),
++                        check.target_faces,
++                        check.tool_faces
++                    ));
++                }
++            }
++            Err(error) => {
++                say(format!("{key}: step {position} both arguments: {error}"));
++                failures.push(format!("step {position}'s common failed: {error}"));
++            }
++        }
++    }
++
++    // Exactness of the crest and root edges in the result.
++    let last = &result.steps[result.steps.len() - 1];
++    let mut crest = HelixCheck::default();
++    let mut root = HelixCheck::default();
++    for (edge, corner, copy) in helix_images(&result, last) {
++        let offset = input.offsets[copy as usize];
++        let deviation = edge_points(shape, edge, SAMPLES)
++            .expect("the edge is sampled")
++            .into_iter()
++            .map(|point| helix_deviation(&spec, input.turning(), corner, offset, point))
++            .fold(0.0, f64::max);
++        let check = if corner.is_outer() == crest_is_outer(input) {
++            &mut crest
++        } else {
++            &mut root
++        };
++        check.edges += 1;
++        check.deviation = check.deviation.max(deviation);
++    }
++    let crest_radius = match construction {
++        Construction::GrooveCut => input.surface_radius,
++        Construction::AnnulusTooth => tooth_crest_radius(input.size, input.kind),
++    };
++    say(format!(
++        "{key}: crest at {crest_radius:?}: {} edges, largest deviation {:.3e} mm; root at {:?}: {} edges, largest deviation {:.3e} mm",
++        crest.edges,
++        crest.deviation,
++        input.root_radius(),
++        root.edges,
++        root.deviation
++    ));
++    if !crest.passes() {
++        failures.push(format!(
++            "exactness: {} crest edges, deviation {:.3e} mm",
++            crest.edges, crest.deviation
++        ));
++    }
++    if !root.passes() {
++        failures.push(format!(
++            "exactness: {} root edges, deviation {:.3e} mm",
++            root.edges, root.deviation
++        ));
++    }
++
++    // The opening at every face the thread runs out through, for each copy.
++    for opening in &input.openings {
++        for offset in &input.offsets {
++            let open = opens(input, shape, *opening, *offset);
++            say(format!(
++                "{key}: opening at {:?} about ({:?}, {:?}): {open:?}",
++                opening.height, offset.x, offset.y
++            ));
++            if construction == Construction::GrooveCut && open != Some(true) {
++                failures.push(format!(
++                    "the face at {:?} about ({:?}, {:?}) is not opened: {open:?}",
++                    opening.height, offset.x, offset.y
++                ));
++            }
++        }
++    }
++
++    // The faces beyond a blind thread's end: recorded, not a criterion.
++    for height in &input.sealed {
++        for offset in &input.offsets {
++            say(format!(
++                "{key}: sealed face at {height:?} about ({:?}, {:?}) reached by the thread: {:?}",
++                offset.x,
++                offset.y,
++                reached(input, shape, *height, *offset)
++            ));
++        }
++    }
++
++    // The translated tool's counts at each hole.
++    if input.offsets.len() > 1 {
++        let reach = input.surface_radius.max(input.root_radius()) + 1.0;
++        let counts: Vec<[usize; 3]> = input
++            .offsets
++            .iter()
++            .map(|offset| counts_near(shape, *offset, reach))
++            .collect();
++        say(format!(
++            "{key}: faces, edges and vertices at each hole {counts:?}"
++        ));
++        if counts.iter().any(|count| *count != counts[0]) {
++            failures.push(format!("the holes' counts differ: {counts:?}"));
++        }
++    }
++
++    // Later booleans: the slot's cut, then each box's fuse to its result. The mouth box touches
++    // the mouth; (b)'s tooth ends P/4 inside it, so (b) also fuses section 8.2's end box.
++    let slot = checked_boolean(
++        CheckedOperation::Cut,
++        shape,
++        &input.slot(),
++        &Interrupt::new(),
++    );
++    let slot_later = later(&slot);
++    say(format!(
++        "{key}: slot {:?}, open mesh edges {:?}",
++        slot_later.validity, slot_later.open
++    ));
++    if let Ok(slot) = &slot {
++        say(parity_line(&key, "slot", &slot.result.shape));
++        let mut boxes = vec![("box", input.mouth_box())];
++        if construction == Construction::AnnulusTooth {
++            boxes.push(("end box", input.end_box()));
++        }
++        for (stage, tool) in boxes {
++            let fused = checked_boolean(
++                CheckedOperation::Fuse,
++                &slot.result.shape,
++                &tool,
++                &Interrupt::new(),
++            );
++            let box_later = later(&fused);
++            say(format!(
++                "{key}: {stage} {:?}, open mesh edges {:?}",
++                box_later.validity, box_later.open
++            ));
++            if let Ok(fused) = &fused {
++                say(parity_line(&key, stage, &fused.result.shape));
++                say(format!(
++                    "{key}: slot solids {}, {stage} solids {}",
++                    slot.result.shape.count(SubShapeKind::Solid),
++                    fused.result.shape.count(SubShapeKind::Solid)
++                ));
++                if stage == "end box" {
++                    let (images, deleted) = end_face_images(&result, slot, fused);
++                    say(format!(
++                        "{key}: the first tooth's end face: {images} images in the slot's result, {deleted} deleted by the end box's fuse"
++                    ));
++                }
++            }
++            if !box_later.passes() {
++                failures.push(format!(
++                    "the {stage}'s fuse: {:?}, {:?}",
++                    box_later.validity, box_later.open
++                ));
++            }
++        }
++    }
++    if !slot_later.passes() {
++        failures.push(format!(
++            "the slot's cut: {:?}, {:?}",
++            slot_later.validity, slot_later.open
++        ));
++    }
++
++    // History and polls.
++    for (label, count) in history_tally(&result) {
++        say(format!("{key}: history {label}: {count}"));
++    }
++    say(format!(
++        "{key}: polls {} first {:.3?} longest {:.3?} last {:.3?} total {:.3?} (untimed: the bench times it)",
++        result.polls.count,
++        result.polls.first,
++        result.polls.longest,
++        result.polls.last,
++        result.polls.total
++    ));
++    failures
++}
++
++/// Records the groove or the tooth alone, for a construction whose join failed.
++fn loft_alone(input: &Input, construction: Construction, layout: LeftHandLayout, key: &str) {
++    match input.loft_alone(construction, layout) {
++        Ok(alone) => {
++            say(parity_line(key, "loft alone", &alone.loft));
++            say(format!(
++                "{key}: loft alone validity {:?}, open mesh edges {:?}",
++                alone.loft_validity,
++                open_mesh_edges(&alone.loft)
++            ));
++        }
++        Err(error) => say(format!("{key}: loft alone failed: {}", failure(&error))),
++    }
++}
++
++/// The images of the first copy's tooth end face in the slot's result, traced from the last
++/// step's tool, and how many of them the end box's fuse deletes: where the box's face covers the
++/// end face, the two merge and the end face no longer bounds the solid.
++fn end_face_images(
++    result: &ThreadEndsResult,
++    slot: &CheckedBoolean,
++    fused: &CheckedBoolean,
++) -> (usize, usize) {
++    let tool = &result.steps[result.steps.len() - 1].result.history.inputs[1].faces;
++    let slot = &slot.result.history.inputs[0].faces;
++    let fused = &fused.result.history.inputs[0].faces;
++    let images: Vec<u32> = result
++        .roles
++        .iter()
++        .filter(|copy_role| copy_role.copy == 0 && copy_role.role.part == ThreadPart::EndFace)
++        .flat_map(|copy_role| &tool[copy_role.role.element.index as usize - 1].modified)
++        .flat_map(|index| &slot[*index as usize - 1].modified)
++        .copied()
++        .collect();
++    let deleted = images
++        .iter()
++        .filter(|index| fused[**index as usize - 1].is_deleted())
++        .count();
++    (images.len(), deleted)
++}
++
++/// A later boolean's check and mesh.
++fn later(boolean: &Result<CheckedBoolean, KernelError>) -> Later {
++    match boolean {
++        Ok(boolean) => Later {
++            validity: Ok(boolean.validity),
++            open: Some(open_mesh_edges(&boolean.result.shape)),
++        },
++        Err(error) => Later {
++            validity: Err(failure(error)),
++            open: None,
++        },
++    }
++}
++
++/// Measures one construction on the input called `name`, prints the measurements and the verdict,
++/// and checks the verdict against the one recorded: true where the construction passes every
++/// per-input criterion of section 8.9 that a test can see (parity, time, size and the poll gap
++/// are measured elsewhere).
++fn check(name: &str, construction: Construction, layout: LeftHandLayout, passes: bool) {
++    let input = Input::named(name);
++    let variant = variant_name(construction, layout);
++    let failures = measure(&input, construction, layout);
++    let verdict = if failures.is_empty() {
++        "passes".to_owned()
++    } else {
++        format!("fails: {}", failures.join("; "))
++    };
++    println!("verdict {} {variant}: {verdict}", input.name);
++    assert_eq!(
++        failures.is_empty(),
++        passes,
++        "{} {variant}: {verdict}",
++        input.name
++    );
++}
++
++/// One test per input and construction, each with the verdict the spike recorded.
++macro_rules! spike_tests {
++    ($($(#[$meta:meta])* $test:ident: $input:literal, $construction:ident, $layout:ident, $passes:literal;)*) => {
++        $(
++            $(#[$meta])*
++            #[test]
++            fn $test() {
++                check(
++                    $input,
++                    Construction::$construction,
++                    LeftHandLayout::$layout,
++                    $passes,
++                );
++            }
++        )*
++    };
++}
++
++spike_tests! {
++    #[ignore = "its cut exhausts memory: run it alone under ulimit -v 6000000"]
++    external_m8_a: "external M8x1.25", GrooveCut, DecreasingAngle, false;
++    external_m8_b: "external M8x1.25", AnnulusTooth, DecreasingAngle, true;
++    #[ignore = "its cut exhausts memory: run it alone under ulimit -v 6000000"]
++    external_m3_a: "external M3x0.5", GrooveCut, DecreasingAngle, false;
++    external_m3_b: "external M3x0.5", AnnulusTooth, DecreasingAngle, true;
++    #[ignore = "its cut exhausts memory: run it alone under ulimit -v 6000000"]
++    external_unc_a: "external 1/4-20UNC", GrooveCut, DecreasingAngle, false;
++    external_unc_b: "external 1/4-20UNC", AnnulusTooth, DecreasingAngle, true;
++    external_m8_left_a: "external M8x1.25 left", GrooveCut, DecreasingAngle, false;
++    external_m8_left_b: "external M8x1.25 left", AnnulusTooth, DecreasingAngle, false;
++    #[ignore = "its cut exhausts memory: run it alone under ulimit -v 6000000"]
++    external_m8_left_a_mirrored_frame: "external M8x1.25 left", GrooveCut, MirroredFrame, false;
++    external_m8_left_b_mirrored_frame: "external M8x1.25 left", AnnulusTooth, MirroredFrame, true;
++    internal_m8_through_a: "internal M8x1.25 through", GrooveCut, DecreasingAngle, true;
++    internal_m8_through_b: "internal M8x1.25 through", AnnulusTooth, DecreasingAngle, true;
++    internal_m8_blind_a: "internal M8x1.25 blind", GrooveCut, DecreasingAngle, true;
++    internal_m8_blind_b: "internal M8x1.25 blind", AnnulusTooth, DecreasingAngle, true;
++    #[ignore = "its cut exhausts memory: run it alone under ulimit -v 6000000"]
++    internal_m3_through_a: "internal M3x0.5 through", GrooveCut, DecreasingAngle, false;
++    internal_m3_through_b: "internal M3x0.5 through", AnnulusTooth, DecreasingAngle, true;
++    cap_a: "cap M30x2", GrooveCut, DecreasingAngle, true;
++    cap_b: "cap M30x2", AnnulusTooth, DecreasingAngle, true;
++    counterbore_a: "counterbore M8x1.25", GrooveCut, DecreasingAngle, true;
++    counterbore_b: "counterbore M8x1.25", AnnulusTooth, DecreasingAngle, true;
++    #[ignore = "its cut exhausts memory: run it alone under ulimit -v 6000000"]
++    plate_a: "plate 4 x M3x0.5", GrooveCut, DecreasingAngle, false;
++    plate_b: "plate 4 x M3x0.5", AnnulusTooth, DecreasingAngle, true;
++}
+diff --git a/crates/partsmith-occt-sys/tests/thread_ends_inputs.rs b/crates/partsmith-occt-sys/tests/thread_ends_inputs.rs
+new file mode 100644
+index 0000000..beba085
+--- /dev/null
++++ b/crates/partsmith-occt-sys/tests/thread_ends_inputs.rs
+@@ -0,0 +1,715 @@
++//! The inputs of the thread-ends spike (kernel spec section 8.9), shared by its tests and the
++//! budgets bench, which includes this module with `#[path]`.
++//!
++//! Every thread has section 8.2's profile: ISO 68-1's basic profile, flats of P/8 at the major
++//! diameter and P/4 at the minor diameter, 5H/8 deep (H the height of the fundamental triangle),
++//! with 0.2 mm of radial clearance. Its root lies at the major radius less the depth and the
++//! clearance for an external thread and at the major radius plus the clearance for an internal
++//! one. Each thread's axis is the z axis of its frame, moved by each offset, and its threaded
++//! length runs from `bottom` to `top` along it.
++//!
++//! (a) cuts the groove, the space between two teeth from the base's surface to the root with its
++//! flanks extended to the surface, its center one pitch below `bottom` at its start and one pitch
++//! above `top` at its end. (b) cuts the annulus between the base's surface and the root over the
++//! threaded length, then fuses the tooth, from P/4 above `bottom` to P/4 below `top`: section
++//! 8.2's tooth for an external thread, and for an internal one the tooth between two of section
++//! 8.2's internal grooves, P/4 wide at the crest and 7P/8 at the root. Every helix ends at
++//! `END_ANGLE` from the x axis, as section 8.2's did.
++
++// The tests and the bench each use only some of these.
++#![allow(dead_code)]
++
++use std::f64::consts::{FRAC_PI_4, TAU};
++
++use partsmith_occt_sys::{
++    Annulus, HelixHand, Interrupt, KernelError, LeftHandLayout, Plane, Point, Shape,
++    ThreadEndsConstruction, ThreadEndsResult, ThreadKind, ThreadSpec, Vector, cut, make_box,
++    make_cylinder, thread_ends,
++};
++
++use crate::common::xy_plane_at;
++
++/// The radial clearance of every thread.
++pub const CLEARANCE: f64 = 0.2;
++
++/// The angle of every helix's end from the x axis.
++pub const END_ANGLE: f64 = FRAC_PI_4;
++
++/// The axial width a flank adds per millimeter along the radius: twice the tangent of 30 degrees.
++pub const FLANK_SLOPE: f64 = 1.154_700_538_379_251_5;
++
++/// The width of the box that touches the mouth, along its turn and along the axis.
++pub const BOX_WIDTH: f64 = 0.5;
++
++/// A thread size: its nominal major diameter and its pitch.
++#[derive(Debug, Clone, Copy, PartialEq)]
++pub struct Size {
++    /// The size's name.
++    pub name: &'static str,
++    /// The nominal major diameter.
++    pub major_diameter: f64,
++    /// The pitch.
++    pub pitch: f64,
++}
++
++/// ISO 261 M8 x 1.25.
++pub const M8: Size = Size {
++    name: "M8x1.25",
++    major_diameter: 8.0,
++    pitch: 1.25,
++};
++
++/// ISO 261 M3 x 0.5.
++pub const M3: Size = Size {
++    name: "M3x0.5",
++    major_diameter: 3.0,
++    pitch: 0.5,
++};
++
++/// ASME B1.1 1/4-20 UNC.
++pub const UNC: Size = Size {
++    name: "1/4-20UNC",
++    major_diameter: 6.35,
++    pitch: 1.27,
++};
++
++/// ISO 261 M30 x 2, the cap's.
++pub const M30: Size = Size {
++    name: "M30x2",
++    major_diameter: 30.0,
++    pitch: 2.0,
++};
++
++/// The depth of ISO 68-1's basic profile: 5H/8, H = sqrt(3)/2 P.
++pub fn depth(pitch: f64) -> f64 {
++    5.0 / 16.0 * 3.0_f64.sqrt() * pitch
++}
++
++/// The profile's root radius: the major radius less the depth and the clearance for an external
++/// thread, plus the clearance for an internal one.
++pub fn root_radius(size: Size, kind: ThreadKind) -> f64 {
++    match kind {
++        ThreadKind::External => size.major_diameter / 2.0 - depth(size.pitch) - CLEARANCE,
++        ThreadKind::Internal => size.major_diameter / 2.0 + CLEARANCE,
++    }
++}
++
++/// The crest radius of section 8.2's tooth: the major radius less the clearance for an external
++/// thread, the root radius less the depth for an internal one.
++pub fn tooth_crest_radius(size: Size, kind: ThreadKind) -> f64 {
++    match kind {
++        ThreadKind::External => size.major_diameter / 2.0 - CLEARANCE,
++        ThreadKind::Internal => size.major_diameter / 2.0 - depth(size.pitch) + CLEARANCE,
++    }
++}
++
++/// The axial reach of a groove or a tooth below and above its inner lower corner, from the widths
++/// of its inner and outer sides.
++pub fn axial_reach(inner_width: f64, outer_width: f64) -> (f64, f64) {
++    (
++        ((inner_width - outer_width) / 2.0).min(0.0),
++        inner_width.max((inner_width + outer_width) / 2.0),
++    )
++}
++
++/// The constructions of section 8.9, with their names in records.
++#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
++pub enum Construction {
++    /// (a) The groove cut.
++    GrooveCut,
++    /// (b) The annulus cut and tooth fuse.
++    AnnulusTooth,
++}
++
++impl Construction {
++    /// Both, in order.
++    pub const ALL: [Construction; 2] = [Construction::GrooveCut, Construction::AnnulusTooth];
++
++    /// The name in records.
++    pub fn name(self) -> &'static str {
++        match self {
++            Construction::GrooveCut => "a",
++            Construction::AnnulusTooth => "b",
++        }
++    }
++}
++
++/// The name in records of a construction with a left-hand layout: the construction's own with
++/// section 3.4.14 item 2's layout, with `-mirrored-frame` added for the attempt.
++pub fn variant_name(construction: Construction, layout: LeftHandLayout) -> String {
++    match layout {
++        LeftHandLayout::DecreasingAngle => construction.name().to_owned(),
++        LeftHandLayout::MirroredFrame => format!("{}-mirrored-frame", construction.name()),
++    }
++}
++
++/// A planar face the thread must open, as section 8.9's opening check reads it.
++#[derive(Debug, Clone, Copy, PartialEq)]
++pub struct Opening {
++    /// The face's height along the axis.
++    pub height: f64,
++    /// Whether the thread cuts the face's outer wire (an external thread) or an inner one.
++    pub outer: bool,
++}
++
++/// One input of the spike.
++#[derive(Debug, Clone)]
++pub struct Input {
++    /// The input's name in records.
++    pub name: &'static str,
++    /// The size.
++    pub size: Size,
++    /// External or internal.
++    pub kind: ThreadKind,
++    /// The hand.
++    pub hand: HelixHand,
++    /// The radius of the base's surface the thread is cut into: the cylinder's or the bore's.
++    pub surface_radius: f64,
++    /// The threaded length's lower end along the axis.
++    pub bottom: f64,
++    /// The threaded length's upper end along the axis.
++    pub top: f64,
++    /// Where the thread's axis goes: one offset of the z axis per thread.
++    pub offsets: Vec<Vector>,
++    /// The base.
++    pub base: Shape,
++    /// The faces the thread runs out through.
++    pub openings: Vec<Opening>,
++    /// The face the thread opens at its mouth, where the box touches it from outside.
++    pub mouth: Opening,
++    /// The heights of the faces beyond a blind thread's end that it should not reach: a bore's
++    /// floor or the wall behind it. Recorded, not a criterion of section 8.9.
++    pub sealed: Vec<f64>,
++}
++
++/// The z axis moved to `(x, y)`.
++fn axis_at(x: f64, y: f64) -> Vector {
++    Vector::new(x, y, 0.0)
++}
++
++/// A cylinder about the z axis at `(x, y)` from `bottom` to `top`.
++fn cylinder(x: f64, y: f64, radius: f64, bottom: f64, top: f64) -> Shape {
++    make_cylinder(&xy_plane_at(x, y, bottom), radius, top - bottom)
++        .expect("the cylinder builds")
++        .shape
++}
++
++/// A square block about the z axis, `side` wide, from height 0 to `height`.
++fn block(side: f64, height: f64) -> Shape {
++    make_box(
++        &xy_plane_at(-side / 2.0, -side / 2.0, 0.0),
++        side,
++        side,
++        height,
++    )
++    .expect("the block builds")
++    .shape
++}
++
++/// `base` without `tools`.
++fn without(base: &Shape, tools: &[Shape]) -> Shape {
++    cut(base, tools, &Interrupt::new())
++        .expect("the base's holes cut")
++        .shape
++}
++
++/// The block of section 8.2 for a size: a square 10 mm wider than the size, 20 mm high.
++fn size_block(size: Size) -> Shape {
++    block(size.major_diameter + 10.0, 20.0)
++}
++
++impl Input {
++    /// An external thread on a cylinder at the major diameter, 20 mm long and threaded over its
++    /// whole length.
++    fn external(name: &'static str, size: Size, hand: HelixHand) -> Input {
++        let radius = size.major_diameter / 2.0;
++        Input {
++            name,
++            size,
++            kind: ThreadKind::External,
++            hand,
++            surface_radius: radius,
++            bottom: 0.0,
++            top: 20.0,
++            offsets: vec![axis_at(0.0, 0.0)],
++            base: cylinder(0.0, 0.0, radius, 0.0, 20.0),
++            openings: vec![
++                Opening {
++                    height: 0.0,
++                    outer: true,
++                },
++                Opening {
++                    height: 20.0,
++                    outer: true,
++                },
++            ],
++            mouth: Opening {
++                height: 20.0,
++                outer: true,
++            },
++            sealed: vec![],
++        }
++    }
++
++    /// An internal thread through a tap-drill bore of `bore` diameter in a 20 mm block.
++    fn through(name: &'static str, size: Size, bore: f64) -> Input {
++        let radius = bore / 2.0;
++        Input {
++            name,
++            size,
++            kind: ThreadKind::Internal,
++            hand: HelixHand::Right,
++            surface_radius: radius,
++            bottom: 0.0,
++            top: 20.0,
++            offsets: vec![axis_at(0.0, 0.0)],
++            base: without(&size_block(size), &[cylinder(0.0, 0.0, radius, -1.0, 21.0)]),
++            openings: vec![
++                Opening {
++                    height: 0.0,
++                    outer: false,
++                },
++                Opening {
++                    height: 20.0,
++                    outer: false,
++                },
++            ],
++            mouth: Opening {
++                height: 20.0,
++                outer: false,
++            },
++            sealed: vec![],
++        }
++    }
++
++    /// The external threads: M8 x 1.25, M3 x 0.5, 1/4-20 UNC and M8 x 1.25 left-handed.
++    pub fn external_threads() -> Vec<Input> {
++        vec![
++            Input::external("external M8x1.25", M8, HelixHand::Right),
++            Input::external("external M3x0.5", M3, HelixHand::Right),
++            Input::external("external 1/4-20UNC", UNC, HelixHand::Right),
++            Input::external("external M8x1.25 left", M8, HelixHand::Left),
++        ]
++    }
++
++    /// M8 x 1.25 through a 6.8 mm bore in a 20 mm block.
++    pub fn m8_through() -> Input {
++        Input::through("internal M8x1.25 through", M8, 6.8)
++    }
++
++    /// M8 x 1.25 in a 6.8 mm bore 15 mm deep, threaded 12 mm from its mouth at height 0.
++    pub fn m8_blind() -> Input {
++        let radius = 3.4;
++        Input {
++            name: "internal M8x1.25 blind",
++            size: M8,
++            kind: ThreadKind::Internal,
++            hand: HelixHand::Right,
++            surface_radius: radius,
++            bottom: 0.0,
++            top: 12.0,
++            offsets: vec![axis_at(0.0, 0.0)],
++            base: without(&size_block(M8), &[cylinder(0.0, 0.0, radius, -1.0, 15.0)]),
++            openings: vec![Opening {
++                height: 0.0,
++                outer: false,
++            }],
++            mouth: Opening {
++                height: 0.0,
++                outer: false,
++            },
++            sealed: vec![15.0],
++        }
++    }
++
++    /// M3 x 0.5 through a 2.5 mm bore in a 20 mm block.
++    pub fn m3_through() -> Input {
++        Input::through("internal M3x0.5 through", M3, 2.5)
++    }
++
++    /// Section 8.2's cap: a cylinder of radius 18 mm and height 14 mm, its bore of section 8.2's
++    /// internal crest radius open at height 0 and 12 mm deep, threaded M30 x 2 over those 12 mm.
++    pub fn cap() -> Input {
++        let radius = tooth_crest_radius(M30, ThreadKind::Internal);
++        Input {
++            name: "cap M30x2",
++            size: M30,
++            kind: ThreadKind::Internal,
++            hand: HelixHand::Right,
++            surface_radius: radius,
++            bottom: 0.0,
++            top: 12.0,
++            offsets: vec![axis_at(0.0, 0.0)],
++            base: without(
++                &cylinder(0.0, 0.0, 18.0, 0.0, 14.0),
++                &[cylinder(0.0, 0.0, radius, -1.0, 12.0)],
++            ),
++            openings: vec![Opening {
++                height: 0.0,
++                outer: false,
++            }],
++            mouth: Opening {
++                height: 0.0,
++                outer: false,
++            },
++            sealed: vec![14.0],
++        }
++    }
++
++    /// M8 x 1.25 under a counterbore 14 mm wide and 8 mm deep in a block 24 mm wide and 20 mm
++    /// high: the 6.8 mm bore runs from the counterbore's floor at height 12 through the block's
++    /// bottom, threaded over its whole length.
++    pub fn counterbore() -> Input {
++        let radius = 3.4;
++        Input {
++            name: "counterbore M8x1.25",
++            size: M8,
++            kind: ThreadKind::Internal,
++            hand: HelixHand::Right,
++            surface_radius: radius,
++            bottom: 0.0,
++            top: 12.0,
++            offsets: vec![axis_at(0.0, 0.0)],
++            base: without(
++                &block(24.0, 20.0),
++                &[
++                    cylinder(0.0, 0.0, 7.0, 12.0, 21.0),
++                    cylinder(0.0, 0.0, radius, -1.0, 13.0),
++                ],
++            ),
++            openings: vec![
++                Opening {
++                    height: 0.0,
++                    outer: false,
++                },
++                Opening {
++                    height: 12.0,
++                    outer: false,
++                },
++            ],
++            mouth: Opening {
++                height: 12.0,
++                outer: false,
++            },
++            sealed: vec![],
++        }
++    }
++
++    /// The hole centers of the plate.
++    pub const PLATE_HOLES: [(f64, f64); 4] =
++        [(10.0, 10.0), (30.0, 10.0), (10.0, 30.0), (30.0, 30.0)];
++
++    /// A 40 x 40 x 6 mm plate with 4 bores of 2.5 mm, 5 mm deep from its top, each threaded
++    /// M3 x 0.5 over the 4 mm from its mouth: one tool translated to each hole.
++    pub fn plate() -> Input {
++        let radius = 1.25;
++        let bores: Vec<Shape> = Input::PLATE_HOLES
++            .iter()
++            .map(|(x, y)| cylinder(*x, *y, radius, 1.0, 7.0))
++            .collect();
++        let plate = make_box(&Plane::XY, 40.0, 40.0, 6.0)
++            .expect("the plate builds")
++            .shape;
++        Input {
++            name: "plate 4 x M3x0.5",
++            size: M3,
++            kind: ThreadKind::Internal,
++            hand: HelixHand::Right,
++            surface_radius: radius,
++            bottom: 2.0,
++            top: 6.0,
++            offsets: Input::PLATE_HOLES
++                .iter()
++                .map(|(x, y)| axis_at(*x, *y))
++                .collect(),
++            base: without(&plate, &bores),
++            openings: vec![Opening {
++                height: 6.0,
++                outer: false,
++            }],
++            mouth: Opening {
++                height: 6.0,
++                outer: false,
++            },
++            sealed: vec![1.0],
++        }
++    }
++
++    /// Every input of section 8.9, in its order.
++    pub fn all() -> Vec<Input> {
++        let mut inputs = Input::external_threads();
++        inputs.extend([
++            Input::m8_through(),
++            Input::m8_blind(),
++            Input::m3_through(),
++            Input::cap(),
++            Input::counterbore(),
++            Input::plate(),
++        ]);
++        inputs
++    }
++
++    /// The input called `name`.
++    pub fn named(name: &str) -> Input {
++        Input::all()
++            .into_iter()
++            .find(|input| input.name == name)
++            .expect("the input exists")
++    }
++
++    /// The pitch.
++    pub fn pitch(&self) -> f64 {
++        self.size.pitch
++    }
++
++    /// The profile's root radius.
++    pub fn root_radius(&self) -> f64 {
++        root_radius(self.size, self.kind)
++    }
++
++    /// The turn direction: 1 for a right hand, -1 for a left hand.
++    pub fn turning(&self) -> f64 {
++        match self.hand {
++            HelixHand::Right => 1.0,
++            HelixHand::Left => -1.0,
++        }
++    }
++
++    /// The phase that puts a helix of `turns` turns' end at `END_ANGLE`.
++    fn phase(&self, turns: f64) -> f64 {
++        (END_ANGLE - self.turning() * TAU * turns).rem_euclid(TAU)
++    }
++
++    /// The groove of (a): from the base's surface to the root, its flanks extended to the
++    /// surface, its center one pitch beyond each end of the threaded length.
++    pub fn groove(&self) -> ThreadSpec {
++        let pitch = self.pitch();
++        let root = self.root_radius();
++        let (inner_radius, depth, inner_width, outer_width) = match self.kind {
++            ThreadKind::External => {
++                let depth = self.surface_radius - root;
++                (root, depth, pitch / 4.0, pitch / 4.0 + FLANK_SLOPE * depth)
++            }
++            ThreadKind::Internal => {
++                let depth = root - self.surface_radius;
++                let root_width = pitch / 8.0;
++                (
++                    self.surface_radius,
++                    depth,
++                    root_width + FLANK_SLOPE * depth,
++                    root_width,
++                )
++            }
++        };
++        let turns = (self.top - self.bottom + 2.0 * pitch) / pitch;
++        ThreadSpec {
++            frame: Plane::XY,
++            inner_radius,
++            depth,
++            half_angle: 0.0,
++            pitch,
++            inner_width,
++            outer_width,
++            phase: self.phase(turns),
++            start: self.bottom - pitch - inner_width / 2.0,
++            turns,
++            hand: self.hand,
++        }
++    }
++
++    /// The tooth of (b): section 8.2's for an external thread, the tooth between two of its
++    /// internal grooves for an internal one, from P/4 above `bottom` to P/4 below `top`.
++    pub fn tooth(&self) -> ThreadSpec {
++        let pitch = self.pitch();
++        let depth = depth(pitch);
++        let (inner_radius, inner_width, outer_width) = match self.kind {
++            ThreadKind::External => (self.root_radius(), 0.75 * pitch, pitch / 8.0),
++            ThreadKind::Internal => (
++                tooth_crest_radius(self.size, self.kind),
++                pitch / 4.0,
++                0.875 * pitch,
++            ),
++        };
++        let (below, above) = axial_reach(inner_width, outer_width);
++        let turns = (self.top - self.bottom - pitch / 2.0 - (above - below)) / pitch;
++        ThreadSpec {
++            frame: Plane::XY,
++            inner_radius,
++            depth,
++            half_angle: 0.0,
++            pitch,
++            inner_width,
++            outer_width,
++            phase: self.phase(turns),
++            start: self.bottom + pitch / 4.0 - below,
++            turns,
++            hand: self.hand,
++        }
++    }
++
++    /// The annulus of (b): between the base's surface and the root over the threaded length.
++    pub fn annulus(&self) -> Annulus {
++        let root = self.root_radius();
++        Annulus {
++            inner_radius: self.surface_radius.min(root),
++            outer_radius: self.surface_radius.max(root),
++            bottom: self.bottom,
++            top: self.top,
++        }
++    }
++
++    /// The spec and construction of `construction`.
++    pub fn spec(&self, construction: Construction) -> (ThreadSpec, ThreadEndsConstruction) {
++        match construction {
++            Construction::GrooveCut => (self.groove(), ThreadEndsConstruction::GrooveCut),
++            Construction::AnnulusTooth => (
++                self.tooth(),
++                ThreadEndsConstruction::AnnulusTooth {
++                    annulus: self.annulus(),
++                },
++            ),
++        }
++    }
++
++    /// Builds the thread with `construction`, a left hand laid out by `layout`.
++    pub fn build(
++        &self,
++        construction: Construction,
++        layout: LeftHandLayout,
++    ) -> Result<ThreadEndsResult, KernelError> {
++        let (spec, construction) = self.spec(construction);
++        thread_ends(
++            &self.base,
++            &spec,
++            construction,
++            layout,
++            &self.offsets,
++            &Interrupt::new(),
++        )
++    }
++
++    /// The groove or the tooth of `construction` alone, through a cut from a box far from it: the
++    /// spike's record of a construction whose join fails.
++    pub fn loft_alone(
++        &self,
++        construction: Construction,
++        layout: LeftHandLayout,
++    ) -> Result<ThreadEndsResult, KernelError> {
++        let (spec, _) = self.spec(construction);
++        let far = make_box(&xy_plane_at(1000.0, 1000.0, 1000.0), 1.0, 1.0, 1.0)
++            .expect("the far box builds")
++            .shape;
++        thread_ends(
++            &far,
++            &spec,
++            ThreadEndsConstruction::GrooveCut,
++            layout,
++            &[Vector::new(0.0, 0.0, 0.0)],
++            &Interrupt::new(),
++        )
++    }
++
++    /// The angle about the axis where the groove's center crosses `height`.
++    pub fn groove_angle_at(&self, height: f64) -> f64 {
++        let groove = self.groove();
++        let center = groove.start + groove.inner_width / 2.0;
++        groove.phase + self.turning() * TAU * (height - center) / groove.pitch
++    }
++
++    /// The radial reach of the thread: from half a depth inside its inner radius to half a depth
++    /// outside its outer one.
++    fn radial_reach(&self) -> (f64, f64) {
++        let root = self.root_radius();
++        let half = depth(self.pitch()) / 2.0;
++        (
++            self.surface_radius.min(root) - half,
++            self.surface_radius.max(root) + half,
++        )
++    }
++
++    /// Section 8.2's slot across the first thread: 2 mm wide across its axis, through the part
++    /// along y, from 1 mm below the threaded length to half of it.
++    pub fn slot(&self) -> Shape {
++        let axis = self.offsets[0];
++        let reach = 30.0;
++        make_box(
++            &xy_plane_at(axis.x - 1.0, axis.y - reach, self.bottom - 1.0),
++            2.0,
++            2.0 * reach,
++            (self.top - self.bottom) / 2.0 + 1.0,
++        )
++        .expect("the slot builds")
++        .shape
++    }
++
++    /// The box that touches the first thread's mouth from outside the material: `BOX_WIDTH` deep
++    /// along the axis, across the thread's radial reach, `BOX_WIDTH` wide along the turn and
++    /// centered where the groove's center crosses the mouth.
++    pub fn mouth_box(&self) -> Shape {
++        let axis = self.offsets[0];
++        let angle = self.groove_angle_at(self.mouth.height);
++        let radial = Vector::new(angle.cos(), angle.sin(), 0.0);
++        // Away from the material: up at the top of the threaded length, down at its bottom.
++        let outward = if self.mouth.height >= self.top {
++            Vector::new(0.0, 0.0, 1.0)
++        } else {
++            Vector::new(0.0, 0.0, -1.0)
++        };
++        let across = Vector::new(
++            outward.y * radial.z - outward.z * radial.y,
++            outward.z * radial.x - outward.x * radial.z,
++            outward.x * radial.y - outward.y * radial.x,
++        );
++        let (inner, outer) = self.radial_reach();
++        let origin = Point::new(axis.x, axis.y, self.mouth.height)
++            .offset(radial.scaled(inner))
++            .offset(across.scaled(-BOX_WIDTH / 2.0));
++        let placement = Plane {
++            origin,
++            normal: outward,
++            x_axis: radial,
++        };
++        make_box(&placement, outer - inner, BOX_WIDTH, BOX_WIDTH)
++            .expect("the mouth box builds")
++            .shape
++    }
++
++    /// Section 8.2's end box on the first thread's tooth of (b), which ends P/4 inside the
++    /// mouth where the mouth box cannot reach it: it touches the tooth's end face from outside
++    /// the material, `BOX_WIDTH` wide along the turn past the end, from half a depth inside the
++    /// tooth's inner side to half a depth outside its outer side, and P/16 beyond the end face's
++    /// axial reach.
++    pub fn end_box(&self) -> Shape {
++        let axis = self.offsets[0];
++        let tooth = self.tooth();
++        let end_angle = tooth.phase + self.turning() * TAU * tooth.turns;
++        let end_height = tooth.start + tooth.pitch * tooth.turns;
++        let radial = Vector::new(end_angle.cos(), end_angle.sin(), 0.0);
++        let tangent = Vector::new(-end_angle.sin(), end_angle.cos(), 0.0);
++        let (below, above) = axial_reach(tooth.inner_width, tooth.outer_width);
++        let margin = tooth.pitch / 16.0;
++        let inner = tooth.inner_radius - tooth.depth / 2.0;
++        let outer = tooth.inner_radius + 1.5 * tooth.depth;
++        // The box spans the frame's y axis, the tangent; a left-hand tooth runs on against it.
++        let along = match self.hand {
++            HelixHand::Right => 0.0,
++            HelixHand::Left => -BOX_WIDTH,
++        };
++        let origin = Point::new(axis.x, axis.y, end_height + below - margin)
++            .offset(radial.scaled(inner))
++            .offset(tangent.scaled(along));
++        let placement = Plane {
++            origin,
++            normal: Vector::new(0.0, 0.0, 1.0),
++            x_axis: radial,
++        };
++        make_box(
++            &placement,
++            outer - inner,
++            BOX_WIDTH,
++            above - below + 2.0 * margin,
++        )
++        .expect("the end box builds")
++        .shape
++    }
++}
+diff --git a/crates/partsmith-wasm/Cargo.toml b/crates/partsmith-wasm/Cargo.toml
+index 4e7f5cb..b5277a9 100644
+--- a/crates/partsmith-wasm/Cargo.toml
++++ b/crates/partsmith-wasm/Cargo.toml
+@@ -30,6 +30,8 @@ harness = false
+ 
+ [dependencies]
+ partsmith-engine.workspace = true
++# The thread-ends spike's calls in `main` (kernel spec section 8.1 item 2).
++partsmith-occt-sys.workspace = true
+ 
+ [dev-dependencies]
+ partsmith-budgets.workspace = true
+diff --git a/crates/partsmith-wasm/src/main.rs b/crates/partsmith-wasm/src/main.rs
+index fa319e9..49f4675 100644
+--- a/crates/partsmith-wasm/src/main.rs
++++ b/crates/partsmith-wasm/src/main.rs
+@@ -1,6 +1,64 @@
+ //! The web core module `partsmith_core`: an Emscripten executable whose runtime stays alive after `main` returns, so JavaScript can call `ps_alloc`, `ps_free` and `ps_call` (protocol.md section 2.10, ADR 0009).
+ 
++use std::hint::black_box;
++
++use partsmith_occt_sys::{
++    Annulus, HelixHand, Interrupt, LeftHandLayout, Plane, ThreadEndsConstruction, ThreadSpec,
++    Vector, make_cylinder, thread_ends,
++};
++
+ fn main() {
+     // Creating the session here pays its setup cost while the module is instantiated. Calling into the library also keeps it, and with it the three exports, in the link.
+     partsmith_wasm::initialize_session();
++    keep_thread_ends_spike();
++}
++
++/// Calls the thread-ends spike once with each construction and left-hand layout on a short M8 x 1.25 rod, so the linker keeps its code for the size measurement (kernel spec section 8.1 items 2 and 4). `black_box` keeps each construction and layout a value the optimizer cannot see.
++fn keep_thread_ends_spike() {
++    let interrupt = Interrupt::new();
++    let Ok(rod) = make_cylinder(&Plane::XY, 4.0, 5.0) else {
++        return;
++    };
++    // An M8 x 1.25 groove, used by both constructions: only the link matters here.
++    let spec = ThreadSpec {
++        frame: Plane::XY,
++        inner_radius: 3.1234176532934073,
++        depth: 0.6765823467065927,
++        half_angle: 0.0,
++        pitch: 1.25,
++        inner_width: 0.3125,
++        outer_width: 1.0937500000000002,
++        phase: 0.0,
++        start: -1.25,
++        turns: 2.0,
++        hand: HelixHand::Left,
++    };
++    let annulus = Annulus {
++        inner_radius: 3.1234176532934073,
++        outer_radius: 4.0,
++        bottom: 0.0,
++        top: 5.0,
++    };
++    let offsets = [Vector::new(0.0, 0.0, 0.0)];
++    for construction in [
++        ThreadEndsConstruction::GrooveCut,
++        ThreadEndsConstruction::AnnulusTooth { annulus },
++    ] {
++        for layout in [
++            LeftHandLayout::DecreasingAngle,
++            LeftHandLayout::MirroredFrame,
++        ] {
++            black_box(
++                thread_ends(
++                    &rod.shape,
++                    &spec,
++                    black_box(construction),
++                    black_box(layout),
++                    &offsets,
++                    &interrupt,
++                )
++                .ok(),
++            );
++        }
++    }
+ }
